@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+  <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Rafa: Bank Platform demo</title>
+<title>Rafa System: Bank Platform demo</title>
 <!--
   Bank Platform demo: one self-contained page, HTML + CSS + Tailwind (CDN).
 
@@ -15,6 +15,9 @@
   nothing is sent anywhere. Left out on purpose: Media, and every AI feature.
 -->
 <script src="https://cdn.tailwindcss.com"></script>
+<!-- jsPDF and its table plugin, for the amortization PDF. -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
   tailwind.config = {
     darkMode: 'class',
@@ -269,10 +272,11 @@
   .officer-name { color: #fff; font-weight: 700; margin: 0 0 .25rem; }
   .officer-lines { display: grid; gap: .125rem; }
   .page-foot { border-top: 1px solid var(--line); margin-top: 4rem; padding: 1.5rem 0 2rem; font-size: .875rem; color: var(--ink-3); }
-  .rafa-lockup { display: inline-flex; align-items: center; gap: .5rem; color: var(--ink); font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+  .rafa-lockup { display: inline-flex; align-items: center; gap: .5rem; color: #0A1F5C; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
   .rafa-lockup-name { font-size: 1.25rem; }
   .powered-by { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; flex-wrap: wrap; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid rgba(255,255,255,.14); font-size: .8125rem; color: rgba(255,255,255,.6); }
   .powered-by .rafa-lockup { color: #fff; }
+  .powered-by .rafa-lockup svg rect { stroke: rgba(255,255,255,.45); stroke-width: 2; }
   .powered-by .rafa-lockup-name { font-size: .9375rem; }
   .site-footer .powered-by-link { display: inline-flex; align-items: center; gap: .375rem; font-size: .875rem; font-weight: 700; }
 
@@ -364,7 +368,7 @@
   .suggestion { padding: 0; border: 0; background: none; color: var(--brand-text); text-decoration: underline; text-decoration-color: rgba(var(--brand-text-rgb), .35); text-underline-offset: 3px; cursor: pointer; }
   .suggestion:hover { text-decoration-color: currentColor; }
   .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .5rem; }
-  .bank-list { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: .75rem; }
+  .bank-list { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
   @media (min-width: 768px) { .bank-list { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   @media (min-width: 992px) { .bank-list { grid-template-columns: repeat(3, minmax(0,1fr)); } }
   .bank-tile { display: flex; align-items: center; gap: .875rem; height: 100%; padding: .875rem 1rem; border: 1px solid var(--line-strong); border-radius: .375rem; background: #fff; color: var(--ink) !important; text-decoration: none; transition: border-color .15s ease; }
@@ -394,6 +398,15 @@
   #demo-switch a.on { background: #fff; color: #17191e; }
   #toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 101; max-width: 22rem; padding: .85rem 1rem; border-radius: .5rem; background: #17191e; color: #fff; font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.25); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
   #toast.show { opacity: 1; transform: none; }
+  .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+  body.has-overlay #demo-switch { display: none; }
+  @media (max-width: 767.98px) {
+    #demo-switch { left: .75rem; bottom: .75rem; }
+    #demo-switch span { display: none; }
+    #demo-switch a { padding: .5rem .75rem; }
+    body.has-selection #demo-switch { bottom: 5.25rem; }
+  }
+  @media (max-width: 639.98px) { #toast { left: 1rem; right: 1rem; bottom: auto; top: 1rem; max-width: none; } }
   .bar-fill { transition: width .5s cubic-bezier(.2,.7,.2,1); }
 </style>
 </head>
@@ -406,6 +419,7 @@
   <a href="#/site" data-app="site">Client site</a>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="bank-setup-root"></div>
 
 <script>
 /* =========================================================================
@@ -415,13 +429,11 @@
 /* Hero photographs, stored with this page in images/ (free Pexels photos; see images/CREDITS.md).
    `pos` is the part of the photo to keep in view when it is cropped to the frame. */
 const HERO_IMAGES = {
-  lumora: [
+  mine: [
     { src: 'images/lumora-new-home-keys.jpg', pos: 'center 30%', alt: 'A smiling woman holding the keys to her new home' },
     { src: 'images/lumora-shopkeeper.jpg', pos: 'center 55%', alt: 'A shopkeeper in his small shop' },
     { src: 'images/lumora-card-payment.jpg', pos: 'center', alt: 'A man holding a bank card' },
     { src: 'images/lumora-school-students.jpg', pos: 'center 35%', alt: 'Students in school uniform walking to class' },
-  ],
-  orvane: [
     { src: 'images/orvane-farmer.jpg', pos: 'center 20%', alt: 'A smiling farmer in his field' },
     { src: 'images/orvane-family-home.jpg', pos: 'center 40%', alt: 'A family sitting on the steps of their home' },
     { src: 'images/orvane-couple-finances.jpg', pos: 'center', alt: 'A couple going through their finances together' },
@@ -429,15 +441,60 @@ const HERO_IMAGES = {
   ],
 };
 
-const BANKS = [
-  {
-    id: 'lumora', name: 'Lumora Bank', code: 'LUM01', color: '#0F766E',
-    industry: 'Retail and SME banking', website: 'https://lumora.example',
-    email: 'hello@lumora.example', phone: '+256 700 100 200',
+/* The demo has one bank: the one the visitor creates. Only its name is asked for;
+   everything else comes from this template. The name is kept in localStorage. */
+const BANK_PALETTE = [['Royal blue', '#1D4ED8'], ['Navy', '#0A1F5C'], ['Ocean', '#0E7490'], ['Teal', '#0F766E'], ['Green', '#047857'], ['Purple', '#7C3AED'], ['Plum', '#86198F'], ['Crimson', '#BE123C'], ['Rust', '#9A3412'], ['Amber', '#B45309'], ['Charcoal', '#334155']];
+const BANK_COLORS = BANK_PALETTE.map((c) => c[1]);
+const BANK_COLOR_KEY = 'demo-bank-color';
+/* Who is signed in: name, company email and role, kept in localStorage until they log out. */
+const USER_KEY = 'demo-user';
+const DEMO_PASSWORD = '12345';
+const ROLES = [
+  ['System Admin', 'Runs the platform for every bank', 'Platform'],
+  ['Institute Admin', 'Everything in their bank\'s dashboard', 'Head Office'],
+  ['Salesperson', 'Their own contacts, deals and page', 'Retail Banking'],
+  ['Staff Member', 'Day-to-day work on contacts and deals', 'Operations'],
+];
+const PERSONAL_EMAIL = /@(gmail|googlemail|yahoo|ymail)\.[a-z.]+$/i;
+const USER_NAME_OK = /^[\p{L}][\p{L} .'-]{1,59}$/u;
+function savedUser() {
+  try {
+    const u = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+    return u && USER_NAME_OK.test(u.name) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email) && ROLES.some((r) => r[0] === u.role) ? u : null;
+  } catch (_) { return null; }
+}
+const userName = () => org().user.name;
+const userDept = (role) => (ROLES.find((r) => r[0] === role) || [])[2] || '';
+/* The bank's user is whoever is signed in. */
+function bankUser(domain) {
+  const u = savedUser();
+  if (!u) return { name: 'Grace Atim', first: 'Grace', last: 'Atim', email: `grace.atim@${domain}`, role: 'Institute Admin', department: 'Head Office', phone: '' };
+  const [first, ...rest] = u.name.split(' ');
+  return { name: u.name, first, last: rest.join(' '), email: u.email, role: u.role, department: userDept(u.role), phone: '' };
+}
+/* White text has to stay readable on the bank's colour (buttons, header, PDF): at least 3:1 contrast. */
+function readableOnWhite(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return false;
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16)));
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 3;
+}
+const savedBankColor = () => { const c = localStorage.getItem(BANK_COLOR_KEY) || ''; return readableOnWhite(c) ? c.toUpperCase() : ''; };
+const BANK_KEY = 'demo-bank';
+const BANK_NAME_OK = /^[\p{L}\p{N} &'.,()-]{2,50}$/u;
+function makeBank(name, chosenColor) {
+  const slug = name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '') || 'bank';
+  const domain = `${slug}.example`;
+  const code = (name.normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'BNK').padEnd(3, 'X') + '01';
+  const color = chosenColor || BANK_COLORS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % BANK_COLORS.length];
+  return {
+    id: 'mine', name, code, color,
+    industry: 'Retail, SME, mortgage and farm banking', website: `https://${domain}`,
+    email: `hello@${domain}`, phone: '+256 700 100 200',
     country: 'Uganda', city: 'Kampala', street: 'Plot 14, Example Avenue', postal: 'PO Box 1001',
-    created: '2025-03-14',
-    tagline: 'Everyday banking for homes and small businesses',
-    user: { first: 'Grace', last: 'Atim', email: 'grace.atim@lumora.example', role: 'Institute Admin' },
+    created: new Date().toISOString().slice(0, 10),
+    tagline: 'Everyday banking for homes, farms and small businesses',
+    user: bankUser(domain),
     hero: {
       lead: 'Whatever you are building,', highlight: 'start here.',
       subtitle: 'Tell us the goal, and we will show you the account or loan built to get you there.',
@@ -446,9 +503,9 @@ const BANKS = [
     goalsHeading: 'What do you want to solve?',
     goals: [
       { id: 'all', label: 'Everything' }, { id: 'save', label: 'Grow my savings' }, { id: 'home', label: 'Own a home' },
-      { id: 'business', label: 'Grow my business' }, { id: 'cash', label: 'Quick cash' }, { id: 'school', label: 'Pay school fees' },
+      { id: 'business', label: 'Grow my business' }, { id: 'cash', label: 'Quick cash' }, { id: 'school', label: 'Pay school fees' }, { id: 'farm', label: 'Finance my farm' },
     ],
-    categories: [{ id: 'savings', label: 'Savings accounts' }, { id: 'loans', label: 'Loans' }, { id: 'business', label: 'Business banking' }],
+    categories: [{ id: 'savings', label: 'Savings accounts' }, { id: 'loans', label: 'Loans' }, { id: 'business', label: 'Business banking' }, { id: 'mortgages', label: 'Mortgages' }, { id: 'agri', label: 'Agriculture' }],
     products: [
       { id: 'smart-saver', cat: 'savings', goals: ['save'], name: 'Smart Saver Account', tag: 'New 2026',
         why: 'A savings account that pays more the longer you leave your money in it.',
@@ -467,13 +524,13 @@ const BANKS = [
         facts: ['From UGX 1,000,000', 'Up to 11% a year', '3, 6 or 12 months'],
         features: ['Rate agreed on the day you deposit', 'Roll over automatically, or not'],
         benefits: ['Borrow up to 80% against it without breaking it'],
-        reqs: ['An existing Lumora account', 'National ID'] },
+        reqs: [`An existing ${name} account`, 'National ID'] },
       { id: 'salary-advance', cat: 'loans', goals: ['cash'], name: 'Salary Advance',
         why: 'Borrow against your next salary, decided the same day.',
         facts: ['Up to UGX 5M', '3 to 12 months', 'Same-day decision'],
         features: ['Repaid straight from your salary', 'No security needed'],
         benefits: ['Top up once half is repaid'],
-        reqs: ['Salary paid into Lumora for 3 months', 'Latest payslip', 'Employer letter'] },
+        reqs: [`Salary paid into ${name} for 3 months`, 'Latest payslip', 'Employer letter'] },
       { id: 'home-loan', cat: 'loans', goals: ['home'], name: 'Home Loan',
         why: 'Buy, build or finish your home, and pay it back over up to 20 years.',
         facts: ['Up to UGX 350M', 'Up to 20 years', 'From 16% a year'],
@@ -498,48 +555,7 @@ const BANKS = [
         features: ['Bulk salary payments', 'Several signatories'],
         benefits: ['Free point-of-sale machine after 3 months'],
         reqs: ['Certificate of incorporation', 'Directors\' IDs', 'Board resolution'] },
-    ],
-    why: { heading: 'Why customers choose Lumora Bank', reasons: [
-      { title: 'Decisions in a day', body: 'Most loans are decided within 24 hours of a complete application.' },
-      { title: 'A real person', body: 'Every customer has a named relationship officer, not a call queue.' },
-      { title: 'Plain prices', body: 'Every fee is on this page. Nothing is added later.' },
-    ] },
-    footerNote: 'Lumora Bank is a made-up bank for this demo. Rates shown are examples only.',
-    salesPerson: { name: 'Brian Mugisha', email: 'brian.mugisha@lumora.example', phone: '+256 700 100 210' },
-  },
-  {
-    id: 'orvane', name: 'Orvane Trust Bank', code: 'ORV02', color: '#9A3412',
-    industry: 'Savings, mortgages and agriculture', website: 'https://orvane.example',
-    email: 'care@orvane.example', phone: '+256 780 300 400',
-    country: 'Uganda', city: 'Mbarara', street: '7 Sample Road', postal: 'PO Box 2002',
-    created: '2025-06-02',
-    tagline: 'Savings, mortgages and farm finance',
-    user: { first: 'Daniel', last: 'Okello', email: 'daniel.okello@orvane.example', role: 'Branch Manager' },
-    hero: {
-      lead: 'Plant today,', highlight: 'harvest tomorrow.',
-      subtitle: 'Accounts, home loans and farm finance from a bank that grew up in the countryside.',
-      stats: [{ value: '18', label: 'Districts' }, { value: '30 yrs', label: 'Longest mortgage' }, { value: '9%', label: 'Target savings' }],
-    },
-    goalsHeading: 'What are you working towards?',
-    goals: [
-      { id: 'all', label: 'Everything' }, { id: 'save', label: 'Save for the future' }, { id: 'home', label: 'Build or buy a home' },
-      { id: 'farm', label: 'Finance my farm' }, { id: 'cash', label: 'Borrow quickly' },
-    ],
-    categories: [{ id: 'accounts', label: 'Accounts' }, { id: 'mortgages', label: 'Mortgages' }, { id: 'agri', label: 'Agriculture' }],
-    products: [
-      { id: 'everyday', cat: 'accounts', goals: ['save'], name: 'Everyday Account',
-        why: 'A current account with a debit card and no minimum balance.',
-        facts: ['Open with UGX 5,000', 'No minimum balance', 'Free debit card'],
-        features: ['Mobile money transfers both ways', 'SMS alerts'],
-        benefits: ['No fee on your first 5 withdrawals a month'],
-        reqs: ['National ID', 'One passport photo'] },
-      { id: 'target-savings', cat: 'accounts', goals: ['save'], name: 'Target Savings', tag: 'Popular',
-        why: 'Name a goal and a date, and save towards it a little at a time.',
-        facts: ['From UGX 10,000 a month', '9% a year', '6 to 36 months'],
-        features: ['Automatic monthly transfers', 'Progress shown in the app'],
-        benefits: ['A 1% bonus when you reach your target on time'],
-        reqs: ['An Orvane Everyday Account', 'National ID'] },
-      { id: 'mortgage', cat: 'mortgages', goals: ['home'], name: 'Orvane Mortgage',
+      { id: 'mortgage', cat: 'mortgages', goals: ['home'], name: 'Ready Home Mortgage',
         why: 'Buy a finished home and pay for it over up to 30 years.',
         facts: ['Up to UGX 500M', 'Up to 30 years', 'From 15.5% a year'],
         features: ['Finance up to 85% of the value', 'Joint applications welcome'],
@@ -563,22 +579,31 @@ const BANKS = [
         features: ['New or used equipment', 'Servicing can be included'],
         benefits: ['The equipment is the security'],
         reqs: ['Supplier quotation', '12 months of farm records', 'National ID'] },
-      { id: 'quick-loan', cat: 'accounts', goals: ['cash'], name: 'Quick Loan',
-        why: 'A small loan to your phone in minutes, for Everyday Account holders.',
-        facts: ['UGX 50,000 to 2M', '1 to 3 months', 'Paid in minutes'],
-        features: ['Apply from your phone', 'Limit grows as you repay'],
-        benefits: ['No paperwork after the first loan'],
-        reqs: ['An Orvane Everyday Account for 3 months'] },
     ],
-    why: { heading: 'Why farmers and families choose Orvane', reasons: [
-      { title: 'Repay at harvest', body: 'Farm loans follow the season, not the calendar.' },
-      { title: 'Long mortgages', body: 'Up to 30 years, so monthly payments stay low.' },
-      { title: 'In your district', body: 'Branches and agents in 18 districts, open on Saturdays.' },
+    why: { heading: `Why customers choose ${name}`, reasons: [
+      { title: 'Decisions in a day', body: 'Most loans are decided within 24 hours of a complete application.' },
+      { title: 'A real person', body: 'Every customer has a named relationship officer, not a call queue.' },
+      { title: 'Plain prices', body: 'Every fee is on this page. Nothing is added later.' },
     ] },
-    footerNote: 'Orvane Trust Bank is a made-up bank for this demo. Rates shown are examples only.',
-    salesPerson: { name: 'Esther Namata', email: 'esther.namata@orvane.example', phone: '+256 780 300 410' },
-  },
-];
+    footerNote: `${name} is a demo bank. Rates shown are examples only.`,
+    salesPerson: { name: 'Brian Mugisha', email: `brian.mugisha@${domain}`, phone: '+256 700 100 210' },
+  };
+}
+const savedBankName = () => { const n = (localStorage.getItem(BANK_KEY) || '').trim(); return BANK_NAME_OK.test(n) ? n : ''; };
+const BANKS = [makeBank(savedBankName() || 'Your Bank', savedBankColor())];
+
+/* Usual terms of each loan product: what the calculator and Add Deal fill in. */
+const LOAN_TERMS = {
+  'salary-advance': { rate: 20, amount: 3000000, months: 6, maxMonths: 12 },
+  'home-loan': { rate: 16, amount: 150000000, months: 180, maxMonths: 240 },
+  'school-fees': { rate: 18, amount: 4000000, months: 4, maxMonths: 6 },
+  'sme-capital': { rate: 18, amount: 30000000, months: 18, maxMonths: 24 },
+  mortgage: { rate: 15.5, amount: 200000000, months: 240, maxMonths: 360 },
+  construction: { rate: 16, amount: 120000000, months: 120, maxMonths: 180 },
+  'farm-input': { rate: 17, amount: 5000000, months: 9, maxMonths: 12 },
+  equipment: { rate: 19, amount: 60000000, months: 36, maxMonths: 48 },
+  'quick-loan': { rate: 24, amount: 1000000, months: 2, maxMonths: 3 },
+};
 
 /* Dashboard data, built from each bank's own products so both apps agree. */
 const STAGES = ['discovery', 'qualification', 'meeting', 'prospect', 'proposal', 'negotiation', 'collecting-docs', 'submited', 'closed_won', 'closed_lost'];
@@ -597,13 +622,12 @@ const PEOPLE = [
   ['Florence Namubiru', 'Green Grocers'], ['Henry Byaruhanga', 'Valley Dairy'], ['Christine Auma', 'Bright Tailors'], ['Joseph Kizza', 'Kizza Motors'],
 ];
 const STAFF = {
-  lumora: [['Grace Atim', 'Institute Admin', 'Head Office'], ['Brian Mugisha', 'Relationship Officer', 'Retail Banking'], ['Patience Nansubuga', 'Credit Officer', 'Credit'], ['Allan Kiggundu', 'Relationship Officer', 'SME Banking'], ['Doreen Apio', 'Sales Agent', 'Retail Banking']],
-  orvane: [['Daniel Okello', 'Branch Manager', 'Head Office'], ['Esther Namata', 'Relationship Officer', 'Mortgages'], ['Robert Ochieng', 'Agri Officer', 'Agriculture'], ['Lydia Kemigisha', 'Credit Officer', 'Credit'], ['Felix Wasswa', 'Sales Agent', 'Retail']],
+  mine: [['Grace Atim', 'Institute Admin', 'Head Office'], ['Brian Mugisha', 'Relationship Officer', 'Retail Banking'], ['Patience Nansubuga', 'Credit Officer', 'Credit'], ['Allan Kiggundu', 'Relationship Officer', 'SME Banking'], ['Doreen Apio', 'Sales Agent', 'Retail Banking']],
 };
 
 function buildDashData(bank, seed) {
   const rnd = (() => { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280; })();
-  const isLoan = (p) => !['savings', 'accounts'].includes(p.cat) || p.id === 'quick-loan';
+  const isLoan = (p) => !!LOAN_TERMS[p.id];
   const day = (n) => { const d = new Date('2026-12-07'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
   const domain = bank.website.replace('https://', '');
   const contacts = PEOPLE.map(([name, company], i) => ({
@@ -629,20 +653,21 @@ function buildDashData(bank, seed) {
       notes: ['Called the client to confirm documents.', 'Client prefers to be contacted after 5pm.'].slice(0, 1 + (i % 2)),
     };
   });
-  const departments = bank.id === 'lumora'
+  const departments = true
     ? [['Retail Banking', 'Personal accounts and savings', 'RB01', 'Liability'], ['Credit', 'Personal and salary loans', 'CR01', 'Asset'], ['SME Banking', 'Small and medium businesses', 'SM01', 'Asset'], ['Mortgages', 'Home loans and construction', 'MG01', 'Asset']]
     : [['Retail', 'Accounts and savings', 'RT01', 'Liability'], ['Mortgages', 'Home loans', 'MG01', 'Asset'], ['Agriculture', 'Farm input and equipment', 'AG01', 'Asset'], ['Credit', 'Quick loans and appraisals', 'CR01', 'Asset']];
-  const regions = bank.id === 'lumora'
+  const regions = true
     ? [['Central', 'Kampala and Wakiso branches', true], ['Eastern', 'Jinja and Mbale branches', true], ['Northern', 'Gulu and Lira branches', false]]
     : [['Western', 'Mbarara, Bushenyi and Kabale', true], ['South Western', 'Ntungamo and Rukungiri', true], ['Central', 'Masaka agency network', true]];
-  const roles = [['Institute Admin', 'Everything in the dashboard', 42], ['Branch Manager', 'Their region, its teams and deals', 28], ['Relationship Officer', 'Their own contacts, deals and page', 14], ['Credit Officer', 'Appraise and move deals on', 12], ['Sales Agent', 'Add contacts and deals', 8]];
+  const roles = [['System Admin', 'Runs the platform for every bank', 60], ['Institute Admin', 'Everything in the bank\'s dashboard', 42], ['Branch Manager', 'Their region, its teams and deals', 28], ['Salesperson', 'Their own contacts, deals and page', 14], ['Credit Officer', 'Appraise and move deals on', 12], ['Staff Member', 'Add contacts and deals', 8]];
   const categories = bank.categories.map((c, i) => ({ name: c.label, description: `${c.label} offered by ${bank.name}`, value: [5, 12, 8][i % 3], created: day(200 - i * 20) }));
   const products = bank.products.map((p, i) => ({
     id: p.id, name: p.name, description: p.why, category: bank.categories.find((c) => c.id === p.cat).label,
     departments: [departments[isLoan(p) ? 1 + (i % 3) : 0][0]], assigned: staffNames[1 + (i % (staffNames.length - 1))], active: i !== 5,
   }));
-  const team = STAFF[bank.id].map(([name, role, dept], i) => ({
-    name, role, dept, email: name.toLowerCase().replace(' ', '.') + '@' + domain,
+  const staff = [[bank.user.name, bank.user.role, bank.user.department], ...STAFF[bank.id].slice(1)];
+  const team = staff.map(([name, role, dept], i) => ({
+    name, role, dept, email: i === 0 ? bank.user.email : name.toLowerCase().replace(' ', '.') + '@' + domain,
     status: i === 4 ? 'invited' : 'active', staff: `${bank.code}-${String(101 + i)}`, joined: day(300 - i * 37),
   }));
   const pages = team.filter((t) => t.role === 'Relationship Officer' || t.role === 'Agri Officer').map((t, i) => ({
@@ -656,6 +681,11 @@ function buildDashData(bank, seed) {
   return { contacts, deals, departments, regions, roles, categories, products, team, pages, notifications };
 }
 BANKS.forEach((b, i) => { b.dash = buildDashData(b, 17 + i * 31); });
+/* Replace the demo bank with a new one of this name: fresh demo data, saved for the next visit. */
+function createBank(name, color) {
+  localStorage.setItem(BANK_KEY, name); localStorage.setItem(BANK_COLOR_KEY, color);
+  BANKS[0] = makeBank(name, color); BANKS[0].dash = buildDashData(BANKS[0], 17);
+}
 
 /* =========================================================================
    HELPERS
@@ -676,6 +706,12 @@ const NOT_SAVED = 'This is a demo: nothing is saved.';
 
 /* Lucide-style icons for the dashboard. */
 const LUCIDE = {
+  dollar: '<line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  percent: '<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  banknote: '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   columns3: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
   contact: '<path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v2"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
   chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -704,6 +740,8 @@ const LUCIDE = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
   hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
@@ -732,8 +770,8 @@ const SICON = {
 };
 const si = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${SICON[name]}</svg>`;
 
-const RAFA_MARK = (size = 32) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#006AFF"/><path fill="#fff" fill-rule="evenodd" d="M9 7h7.5a5.5 5.5 0 0 1 0 11H13v7H9V7Zm4 3.5v4h3.5a2 2 0 0 0 0-4H13Z"/><path fill="#fff" d="M15 16h4.4l7.69 15.38A8 8 0 0 1 24 32h-1z"/></svg>`;
-const rafaLockup = (size = 28, name = 'Rafa') => `<span class="rafa-lockup">${RAFA_MARK(size)}<span class="rafa-lockup-name">${name}</span></span>`;
+const RAFA_MARK = (size = 32) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0A1F5C"/><path fill="#fff" fill-rule="evenodd" d="M9 7h7.5a5.5 5.5 0 0 1 0 11H13v7H9V7Zm4 3.5v4h3.5a2 2 0 0 0 0-4H13Z"/><path fill="#fff" d="M15 16h4.4l7.69 15.38A8 8 0 0 1 24 32h-1z"/></svg>`;
+const rafaLockup = (size = 28, name = 'Rafa System') => `<span class="rafa-lockup">${RAFA_MARK(size)}<span class="rafa-lockup-name">${name}</span></span>`;
 
 /* Colour: the client site's brandStyle() and the dashboard's applyCompanyTheme(). */
 const toRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -763,14 +801,15 @@ function applyCompanyTheme(hex) {
    STATE AND ROUTING
    ========================================================================= */
 const state = {
-  orgIndex: Number(localStorage.getItem('demo-org') || 0),
+  orgIndex: 0,
   dark: localStorage.getItem('demo-dark') === '1',
   sidebarOpen: false, navClosed: { manage: true },
   // dashboard page state
   overviewType: 'general', overviewPeriod: 'month', overviewTab: 'all',
   dealsTab: 'all', dealsQuery: '', dealsStage: 'all', dealsType: 'all',
   contactsTab: 'all', contactsQuery: '',
-  amort: { amount: 10000000, rate: 18, months: 12, currency: 'UGX' },
+  amort: { categoryId: '', productId: '', form: { loanAmount: '', interestRate: '', loanDuration: '', salary: '', runningLoan: '', clientId: '', clientName: '', contactPhone: '', email: '', clientEmployer: '' }, result: null, attempted: false, clientSearch: '', clientOpen: false, submittedPhones: new Set() },
+  modal: null,
   // client site state
   view: localStorage.getItem('demo-view') || 'tiles',
   dirQuery: '', siteQuery: '', goal: 'all', selected: new Set(), detailId: null, applyOpen: false, receipt: null, heroSlide: 0,
@@ -789,15 +828,17 @@ function render() {
   const app = $('#app');
   clearInterval(heroTimer);
   document.body.style.overflow = '';
+  document.body.classList.remove('has-overlay', 'has-selection');
   const isSite = parts[0] === 'site';
   document.querySelectorAll('#demo-switch a').forEach((a) => a.classList.toggle('on', a.dataset.app === (isSite ? 'site' : 'dashboard')));
 
   if (isSite) {
     document.documentElement.classList.remove('dark');
-    document.title = 'Rafa: find the right account or loan';
+    document.title = 'Rafa System: find the right account or loan';
     if (parts[1] === 'b' && parts[2]) {
       const bank = BANKS.find((b) => b.code.toLowerCase() === parts[2].toLowerCase());
-      if (!bank) { app.innerHTML = siteNotFound(); return; }
+      // One bank in the demo: an old link (say, from before the bank was renamed) goes to it.
+      if (!bank) { location.replace(`#/site/b/${BANKS[0].code}`); return; }
       if (state.siteBank !== bank.id) { state.siteBank = bank.id; state.selected = new Set(); state.goal = 'all'; state.siteQuery = ''; state.detailId = null; state.applyOpen = false; state.receipt = null; }
       // Arriving at a bank page by its address starts with nothing open; what was picked stays picked.
       state.detailId = null; state.applyOpen = false; state.receipt = null;
@@ -810,17 +851,24 @@ function render() {
       app.innerHTML = siteDirectory();
     }
     window.scrollTo(0, 0);
+    askForBank();
     return;
   }
 
   document.documentElement.classList.toggle('dark', state.dark);
   applyCompanyTheme(org().color);
-  if (parts[0] === 'login') { app.innerHTML = loginPage(); document.title = 'Sign in | Rafa'; return; }
+  if (parts[0] !== 'login' && !savedUser()) { location.replace('#/login'); return; }
+  if (parts[0] === 'login' && savedUser()) { location.replace('#/dashboard'); return; }
+  if (parts[0] === 'login') { hideBankSetup(); app.innerHTML = loginPage(); document.title = 'Sign in | Rafa System'; return; }
   const page = parts[1] || 'overview';
-  document.title = `${org().name} | Rafa`;
+  document.title = `${org().name} | Rafa System`;
   app.innerHTML = dashFrame(page, dashPage(page, parts[2]));
+  if (state.modal) showModal(false);
+  askForBank();
 }
-window.addEventListener('hashchange', () => { state.sidebarOpen = false; render(); });
+/* No bank yet: ask for one (signed-in dashboard, or the client site). */
+function askForBank() { if (bankSetupRequired() && !$('#bank-setup-root').innerHTML) showBankSetup(true); }
+window.addEventListener('hashchange', () => { state.sidebarOpen = false; state.modal = null; render(); window.scrollTo(0, 0); });
 
 /* =========================================================================
    DASHBOARD (bankplatform-frontend)
@@ -831,7 +879,7 @@ const MAIN_NAV = [
 ];
 const MANAGE_NAV = [
   ['Departments', 'departments', 'database'], ['Teams', 'teams', 'users'], ['Regions', 'regions', 'map'],
-  ['Roles & Permissions', 'roles', 'layers'], ['Company', 'company', 'warehouse'],
+  ['Roles & Permissions', 'roles', 'layers'], ['Company', 'company', 'warehouse'], ['Bank Settings', 'settings', 'settings'],
 ];
 const HELP_NAV = [['Tutorials', 'tutorials', 'cap']];
 
@@ -860,12 +908,12 @@ function orgDropdown() {
     <div class="menu hidden absolute left-0 mt-1 w-56 z-50 rounded-md border bg-popover p-1 shadow-md text-sm">
       <div class="px-2 py-1.5 font-semibold">Organizations</div>
       <div class="-mx-1 my-1 h-px bg-muted"></div>
-      ${BANKS.map((b, i) => `
-        <button type="button" data-action="switch-org" data-index="${i}" class="w-full flex items-center rounded-sm px-2 py-1.5 hover:bg-accent text-left">
-          <span class="h-6 w-6 mr-2 rounded-full bg-muted grid place-items-center text-xs">${b.name.charAt(0)}</span>${esc(b.name)}
-          ${i === state.orgIndex ? '<span class="ml-auto text-primary">●</span>' : ''}
-        </button>`).join('')}
+      <div class="w-full flex items-center rounded-sm px-2 py-1.5">
+        <span class="h-6 w-6 mr-2 rounded-full bg-muted grid place-items-center text-xs shrink-0">${esc(o.name.charAt(0))}</span><span class="truncate">${esc(o.name)}</span><span class="ml-auto pl-2 text-primary">●</span>
+      </div>
       <div class="-mx-1 my-1 h-px bg-muted"></div>
+      <button type="button" data-action="new-bank" class="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-accent text-left">${li('plus')}Create a new bank</button>
+      <p class="px-2 pb-1.5 text-xs text-muted-foreground">It replaces ${esc(o.name)} in the demo.</p>
     </div>
   </div>`;
 }
@@ -875,7 +923,7 @@ const isNavOpen = (key) => !state.navClosed[key];
 function sidebarBody(page) {
   return `
     <div class="flex h-16 items-center justify-between px-4 border-b">
-      <a href="#/dashboard" class="text-2xl font-bold text-primary">Rafa</a>
+      <a href="#/dashboard" class="text-2xl font-bold whitespace-nowrap text-[#0A1F5C] dark:text-blue-200">Rafa System</a>
       <button type="button" data-action="close-sidebar" class="lg:hidden h-9 w-9 grid place-items-center rounded-md hover:bg-accent">${li('x')}</button>
     </div>
     <div class="px-4 py-4">${orgDropdown()}</div>
@@ -902,47 +950,49 @@ function dashFrame(page, content) {
     <div class="lg:pl-64">
       <div class="sticky top-0 z-10 bg-background border-b">
         <div class="flex h-16 items-center justify-between px-4">
-          <div class="flex items-center">
+          <div class="flex items-center min-w-0">
             <button type="button" data-action="open-sidebar" class="lg:hidden -ml-0.5 inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent">${li('menu', 'h-6 w-6')}<span class="sr-only">Open sidebar</span></button>
-            <h1 class="ml-4 lg:ml-0 text-xl font-semibold">${esc(o.name)}</h1>
+            <h1 class="ml-2 lg:ml-0 text-lg sm:text-xl font-semibold truncate">${esc(o.name)}</h1>
           </div>
-          <div class="flex items-center gap-2 sm:gap-4">
+          <div class="flex items-center gap-1 sm:gap-4 shrink-0">
+            <span class="hidden md:inline-flex items-center h-7 px-2.5 rounded-full border text-xs font-medium text-muted-foreground" title="Your role">${esc(u.role)}</span>
             <button type="button" data-action="toast" data-msg="Tutorials walk you through each screen. Not part of this demo." class="hidden sm:inline-flex items-center gap-2 h-9 px-3 rounded-md border text-sm font-medium hover:bg-accent">${li('cap')} Show me how</button>
             <div class="relative">
               <button type="button" data-action="toggle-menu" data-menu="bell-menu" class="relative h-9 w-9 grid place-items-center rounded-md hover:bg-accent" aria-label="Notifications">${li('bell', 'h-5 w-5')}
                 ${unread ? `<span class="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-[10px] leading-4 text-white">${unread}</span>` : ''}</button>
-              <div class="menu hidden absolute right-0 mt-1 w-80 z-50 rounded-md border bg-popover shadow-md text-sm">
+              <div class="menu hidden absolute right-0 mt-1 w-[calc(100vw-2rem)] max-w-80 z-50 rounded-md border bg-popover shadow-md text-sm">
                 <div class="flex items-center justify-between px-3 py-2 border-b"><span class="font-semibold">Notifications</span><a href="#/dashboard/notifications" class="text-xs text-primary hover:underline">View all</a></div>
                 ${o.dash.notifications.map((n) => `<div class="px-3 py-2 border-b last:border-0 ${n.unread ? 'bg-primary/5' : ''}"><p class="font-medium">${esc(n.title)}</p><p class="text-muted-foreground text-xs mt-0.5">${esc(n.body)}</p><p class="text-muted-foreground text-[11px] mt-1">${n.when}</p></div>`).join('')}
               </div>
             </div>
             <button type="button" data-action="toggle-dark" class="h-9 w-9 grid place-items-center rounded-md hover:bg-accent" aria-label="Toggle theme">${li(state.dark ? 'sun' : 'moon', 'h-5 w-5')}</button>
             <div class="relative">
-              <button type="button" data-action="toggle-menu" data-menu="user-menu" class="h-9 w-9 rounded-full bg-muted grid place-items-center text-sm font-medium" aria-label="User menu">${initials(u.first + ' ' + u.last)}</button>
+              <button type="button" data-action="toggle-menu" data-menu="user-menu" class="h-9 w-9 rounded-full bg-muted grid place-items-center text-sm font-medium" aria-label="User menu">${initials(u.name)}</button>
               <div class="menu hidden absolute right-0 mt-1 w-56 z-50 rounded-md border bg-popover p-1 shadow-md text-sm">
-                <div class="px-2 py-1.5 font-semibold">${esc(u.first)} ${esc(u.last)}</div>
+                <div class="px-2 py-1.5 font-semibold">${esc(u.name)}</div>
                 <div class="px-2 text-xs text-muted-foreground">${esc(u.email)}</div>
                 <div class="px-2 pb-1.5 text-xs text-muted-foreground">${esc(u.role)}</div>
                 <div class="-mx-1 my-1 h-px bg-muted"></div>
                 <a href="#/dashboard/profile" class="block rounded-sm px-2 py-1.5 hover:bg-accent">Profile</a>
-                <button type="button" data-action="toast" data-msg="${NOT_SAVED}" class="w-full text-left rounded-sm px-2 py-1.5 hover:bg-accent">Settings</button>
+                <a href="#/dashboard/settings" class="block rounded-sm px-2 py-1.5 hover:bg-accent">Bank Settings</a>
                 <div class="-mx-1 my-1 h-px bg-muted"></div>
-                <a href="#/login" class="block rounded-sm px-2 py-1.5 hover:bg-accent">Logout</a>
+                <button type="button" data-action="logout" class="w-full flex items-center gap-2 text-left rounded-sm px-2 py-1.5 hover:bg-accent">Log out</button>
               </div>
             </div>
           </div>
         </div>
       </div>
-      <main class="p-4 md:p-6 lg:p-8">${content}</main>
+      <main class="p-4 pb-24 md:p-6 md:pb-24 lg:p-8 lg:pb-24">${content}</main>
+      <div id="modal-root">${modalHtml()}</div>
     </div>
   </div>`;
 }
 
 /* Small UI pieces, shaped like the dashboard's shadcn components. */
 const card = (inner, cls = '') => `<div class="rounded-lg border bg-card text-card-foreground shadow-sm ${cls}">${inner}</div>`;
-const cardHead = (title, desc = '', right = '') => `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-6 pb-4"><div class="space-y-1.5"><h3 class="text-2xl font-semibold leading-none tracking-tight">${title}</h3>${desc ? `<p class="text-sm text-muted-foreground">${desc}</p>` : ''}</div>${right}</div>`;
+const cardHead = (title, desc = '', right = '') => `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-6 pb-4"><div class="space-y-1.5 min-w-0"><h3 class="text-xl sm:text-2xl font-semibold leading-tight tracking-tight">${title}</h3>${desc ? `<p class="text-sm text-muted-foreground">${desc}</p>` : ''}</div>${right}</div>`;
 const infoTip = (text) => `<span class="inline-flex align-middle ml-1.5 text-muted-foreground cursor-help" title="${esc(text)}">${li('info', 'h-4 w-4')}</span>`;
-const pageTitle = (title, tip, right = '') => `<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"><h1 class="text-2xl sm:text-3xl font-bold">${title}${infoTip(tip)}</h1>${right}</div>`;
+const pageTitle = (title, tip, right = '') => `<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"><h1 class="text-2xl sm:text-3xl font-bold">${title}${infoTip(tip)}</h1>${right ? `<div class="flex flex-wrap gap-2">${right}</div>` : ''}</div>`;
 const btn = (label, { icon = '', variant = 'primary', action = 'toast', attrs = '' } = {}) => {
   const v = { primary: 'bg-primary text-primary-foreground hover:bg-primary/90', outline: 'border border-input bg-background hover:bg-accent', ghost: 'hover:bg-accent' }[variant];
   return `<button type="button" data-action="${action}" ${action === 'toast' && !attrs.includes('data-msg') ? `data-msg="${NOT_SAVED}"` : ''} ${attrs} class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium h-10 px-4 py-2 ${v}">${icon ? li(icon) : ''}${label}</button>`;
@@ -950,14 +1000,15 @@ const btn = (label, { icon = '', variant = 'primary', action = 'toast', attrs = 
 const badge = (label, cls) => `<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cls}">${esc(label)}</span>`;
 const table = (heads, rows, empty = 'Nothing here yet.') => `
   <div class="relative w-full overflow-auto"><table class="w-full caption-bottom text-sm">
-    <thead class="[&_tr]:border-b"><tr class="border-b">${heads.map((h) => `<th class="h-12 px-4 text-left align-middle font-medium text-muted-foreground ${h === 'Actions' ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead>
+    <thead class="[&_tr]:border-b"><tr class="border-b">${heads.map((h) => `<th class="h-12 px-4 text-left align-middle font-medium text-muted-foreground whitespace-nowrap ${h === 'Actions' ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead>
     <tbody>${rows.length ? rows.join('') : `<tr><td colspan="${heads.length}" class="p-8 text-center text-muted-foreground">${empty}</td></tr>`}</tbody>
   </table></div>`;
 const tr = (cells, href = '') => `<tr class="border-b transition-colors hover:bg-muted/50 ${href ? 'cursor-pointer' : ''}" ${href ? `data-href="${href}"` : ''}>${cells.map((c, i) => `<td class="p-4 align-middle ${i === cells.length - 1 && String(c).includes('data-row-action') ? 'text-right' : ''}">${c}</td>`).join('')}</tr>`;
 const rowActions = () => `<button type="button" data-row-action data-action="toast" data-msg="${NOT_SAVED}" class="h-8 w-8 inline-grid place-items-center rounded-md hover:bg-accent">${li('more')}</button>`;
+/* Tabs: they share the width on big screens and scroll sideways on phones, never squeezed. */
 const tabs = (items, active, action) => `
-  <div class="grid w-full h-10 items-center rounded-md bg-muted p-1 text-muted-foreground" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">
-    ${items.map(([value, label, n]) => `<button type="button" data-action="${action}" data-value="${value}" class="inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ${active === value ? 'bg-background text-foreground shadow-sm' : ''}">${label}${n != null ? `<span class="ml-2 text-xs bg-primary/10 px-2 py-0.5 rounded-full">${n}</span>` : ''}</button>`).join('')}
+  <div class="flex w-full gap-1 overflow-x-auto no-scrollbar rounded-md bg-muted p-1 text-muted-foreground" role="tablist">
+    ${items.map(([value, label, n]) => `<button type="button" role="tab" aria-selected="${active === value}" data-action="${action}" data-value="${value}" class="flex-1 shrink-0 inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 h-8 text-sm font-medium ${active === value ? 'bg-background text-foreground shadow-sm' : 'hover:text-foreground'}">${label}${n != null ? `<span class="ml-2 text-xs bg-primary/10 px-2 py-0.5 rounded-full">${n}</span>` : ''}</button>`).join('')}
   </div>`;
 const inputCls = 'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 ring-offset-background';
 
@@ -975,6 +1026,7 @@ function dashPage(page, id) {
     case 'regions': return pageRegions();
     case 'roles': return pageRoles();
     case 'company': return pageCompany();
+    case 'settings': return pageSettings();
     case 'notifications': return pageNotifications();
     case 'profile': return pageProfile();
     case 'tutorials': return pageTutorials();
@@ -1007,19 +1059,19 @@ function stageChart(title, desc, deals, color, unit, tip) {
   const max = Math.max(1, ...byStage.map((d) => d.value));
   const ticks = Array.from({ length: max + 1 }, (_, i) => i).filter((i) => max <= 6 || i % 2 === 0);
   return card(`
-    <div class="p-6 pb-2"><h3 class="text-2xl font-semibold leading-none tracking-tight">${title}${infoTip(tip)}</h3><p class="text-sm text-muted-foreground mt-1.5">${desc}</p></div>
-    <div class="p-6 pt-2">
+    <div class="p-4 sm:p-6 pb-2"><h3 class="text-xl sm:text-2xl font-semibold leading-tight tracking-tight">${title}${infoTip(tip)}</h3><p class="text-sm text-muted-foreground mt-1.5">${desc}</p></div>
+    <div class="p-4 sm:p-6 pt-2">
       <div class="space-y-2.5">
         ${byStage.map((d) => `
           <div class="flex items-center gap-3 text-[11px]" title="${d.name}: ${d.value} ${unit}">
-            <span class="w-[115px] shrink-0 text-right text-[#888780]">${d.name}</span>
+            <span class="w-[84px] sm:w-[115px] shrink-0 text-right text-[#888780] leading-tight">${d.name}</span>
             <div class="relative flex-1 h-8 border-l border-dashed border-[rgba(136,135,128,.3)]">
               <div class="bar-fill absolute inset-y-0 left-0 rounded-r" style="width:${(d.value / max) * 92}%;background:${color}"></div>
               ${d.value ? `<span class="absolute top-1/2 -translate-y-1/2 text-[#888780]" style="left:calc(${(d.value / max) * 92}% + 6px)">${d.value}</span>` : ''}
             </div>
           </div>`).join('')}
       </div>
-      <div class="flex ml-[127px] mt-2 text-[11px] text-[#888780] justify-between pr-[8%]">${ticks.map((t) => `<span>${t}</span>`).join('')}</div>
+      <div class="flex ml-[96px] sm:ml-[127px] mt-2 text-[11px] text-[#888780] justify-between pr-[8%]">${ticks.map((t) => `<span>${t}</span>`).join('')}</div>
       <p class="text-center text-[11px] text-[#888780] mt-1">Number of ${unit}</p>
     </div>`);
 }
@@ -1038,18 +1090,18 @@ function pageOverview() {
   const loanChart = stageChart('Loan Status', 'Number of loans in each pipeline stage', loans, '#4f46e5', 'loans', 'Loans by pipeline stage.');
   const acctChart = stageChart('Account Status', 'Number of accounts in each pipeline stage', accounts, '#10b981', 'accounts', 'Accounts by pipeline stage.');
   const scope = { all: 'All Sells', 'institute-stats': 'Institute', multiple: 'Multi-Dept' }[state.overviewTab];
-  const toggle = (v, label, icon) => `<button type="button" data-action="overview-type" data-value="${v}" class="inline-flex items-center gap-2 px-4 h-9 rounded-md text-sm font-medium ${t === v ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}">${li(icon)}${label}</button>`;
+  const toggle = (v, label, icon, short = label) => `<button type="button" data-action="overview-type" data-value="${v}" class="flex-1 sm:flex-none shrink-0 inline-flex items-center justify-center gap-2 px-3 sm:px-4 h-9 rounded-md text-sm font-medium whitespace-nowrap ${t === v ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}">${li(icon)}<span class="sm:hidden">${short}</span><span class="hidden sm:inline">${label}</span></button>`;
   return `
   <div class="space-y-8">
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
       <h1 class="text-2xl sm:text-3xl font-bold">Dashboard Overview${infoTip('Your figures for the period you pick.')}<span class="ml-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary align-middle">${scope}</span></h1>
       <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-        <select data-change="overview-period" class="${inputCls} w-40">${Object.entries(PERIODS).map(([k, v]) => `<option value="${k}" ${k === state.overviewPeriod ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select data-change="overview-period" class="${inputCls} w-full sm:w-40">${Object.entries(PERIODS).map(([k, v]) => `<option value="${k}" ${k === state.overviewPeriod ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <div class="flex items-center gap-2 text-sm text-muted-foreground">${li('calendar')}<span>${from} → ${to}</span></div>
       </div>
     </div>
-    <div class="flex items-center gap-1 w-full">${tabs([['all', 'All Sells Stats'], ['institute-stats', 'Institute Stats'], ['multiple', 'Multi-Dept']], state.overviewTab, 'overview-tab')}${infoTip('Whose figures to show.')}</div>
-    <div class="flex items-center gap-1"><div class="border rounded-md p-1 w-fit flex gap-1">${toggle('general', 'General', 'chart')}${toggle('asset', 'Assets (Loans)', 'up')}${toggle('Liability', 'Liabilities (Accounts)', 'wallet')}</div>${infoTip('General, loans only, or accounts only.')}</div>
+    <div class="flex items-center gap-1 w-full min-w-0">${tabs([['all', 'All Sells Stats'], ['institute-stats', 'Institute Stats'], ['multiple', 'Multi-Dept']], state.overviewTab, 'overview-tab')}${infoTip('Whose figures to show.')}</div>
+    <div class="flex items-center gap-1 min-w-0"><div class="border rounded-md p-1 w-full sm:w-fit flex gap-1 overflow-x-auto no-scrollbar">${toggle('general', 'General', 'chart')}${toggle('asset', 'Assets (Loans)', 'up', 'Loans')}${toggle('Liability', 'Liabilities (Accounts)', 'wallet', 'Accounts')}</div>${infoTip('General, loans only, or accounts only.')}</div>
     <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">${cards.join('')}</div>
     <div class="grid gap-6 md:grid-cols-2">${t === 'general' ? loanChart + acctChart : t === 'asset' ? loanChart : acctChart}</div>
   </div>`;
@@ -1059,17 +1111,28 @@ function pageOverview() {
 function contactRows() {
   const q = state.contactsQuery.trim().toLowerCase();
   const list = org().dash.contacts.filter((c) => !q || [c.name, c.email, c.company, c.phone].join(' ').toLowerCase().includes(q));
-  return table(['Name', 'Email', 'Company', 'Phone', 'Last Contact', 'Actions'],
-    list.map((c) => tr([`<span class="font-medium">${esc(c.name)}</span>`, esc(c.email), esc(c.company), esc(c.phone), fmtDate(c.lastContact), `<a href="#/dashboard/contacts/${c.id}" data-row-action class="h-8 w-8 inline-grid place-items-center rounded-md hover:bg-accent">${li('eye')}</a>`], `#/dashboard/contacts/${c.id}`)),
-    `No contacts match “${esc(state.contactsQuery)}”.`);
+  const empty = `No contacts match “${esc(state.contactsQuery)}”.`;
+  const cards = list.length
+    ? list.map((c) => `
+      <a href="#/dashboard/contacts/${c.id}" class="block rounded-lg border p-4 hover:bg-muted/50">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0"><p class="font-medium truncate">${esc(c.name)}</p><p class="text-xs text-muted-foreground truncate">${esc(c.company)}</p></div>
+          ${li('eye', 'h-4 w-4 text-muted-foreground shrink-0')}
+        </div>
+        <div class="mt-2 grid gap-0.5 text-xs text-muted-foreground"><span class="truncate">${esc(c.email)}</span><span>${esc(c.phone)} · ${fmtDate(c.lastContact)}</span></div>
+      </a>`).join('')
+    : `<p class="p-6 text-center text-sm text-muted-foreground">${empty}</p>`;
+  return `<div class="md:hidden space-y-3">${cards}</div>
+    <div class="hidden md:block">${table(['Name', 'Email', 'Company', 'Phone', 'Last Contact', 'Actions'],
+      list.map((c) => tr([`<span class="font-medium">${esc(c.name)}</span>`, esc(c.email), esc(c.company), esc(c.phone), fmtDate(c.lastContact), `<a href="#/dashboard/contacts/${c.id}" data-row-action class="h-8 w-8 inline-grid place-items-center rounded-md hover:bg-accent">${li('eye')}</a>`], `#/dashboard/contacts/${c.id}`)), empty)}</div>`;
 }
 function pageContacts() {
   const d = org().dash;
   return `<div class="space-y-6">
-    ${pageTitle('Contacts', 'Everyone who has applied or been added.', btn('Export CSV', { icon: 'download', variant: 'outline', attrs: 'data-msg="Exported (demo: no file is made)."' }))}
-    <div class="flex items-center gap-1 w-full">${tabs([['all', 'All Contacts', d.contacts.length], ['institute-contacts', 'Institute Contacts'], ['multiple', 'Multi-Dept']], state.contactsTab, 'contacts-tab')}</div>
-    <div class="relative max-w-sm">${li('search', 'absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground')}<input data-input="contacts" value="${esc(state.contactsQuery)}" placeholder="Search contacts..." class="${inputCls} pl-9"></div>
-    ${card(cardHead(`Contacts Management${infoTip('Click a contact to see their deals.')}`, `${d.contacts.length} contacts`) + `<div class="px-6 pb-6" id="contacts-table">${contactRows()}</div>`)}
+    ${pageTitle('Contacts', 'Everyone who has applied or been added.', btn('Export CSV', { icon: 'download', variant: 'outline', action: 'export-contacts' }))}
+    ${tabs([['all', 'All Contacts', d.contacts.length], ['institute-contacts', 'Institute Contacts'], ['multiple', 'Multi-Dept']], state.contactsTab, 'contacts-tab')}
+    <div class="relative w-full md:max-w-sm">${li('search', 'absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground')}<input type="search" data-input="contacts" value="${esc(state.contactsQuery)}" placeholder="Search contacts..." class="${inputCls} pl-9"></div>
+    ${card(cardHead(`Contacts Management${infoTip('Click a contact to see their deals.')}`, `${d.contacts.length} contacts`) + `<div class="px-4 sm:px-6 pb-6" id="contacts-table">${contactRows()}</div>`)}
   </div>`;
 }
 function pageContact(id) {
@@ -1078,17 +1141,17 @@ function pageContact(id) {
   const deals = d.deals.filter((x) => x.contactId === id);
   return `<div class="space-y-6">
     <a href="#/dashboard/contacts" class="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">${li('left')} Back to contacts</a>
-    <div class="flex items-center gap-4"><div class="h-14 w-14 rounded-full bg-primary/10 text-primary grid place-items-center text-lg font-semibold">${initials(c.name)}</div>
-      <div><h1 class="text-2xl sm:text-3xl font-bold">${esc(c.name)}</h1><p class="text-muted-foreground">${esc(c.company)}</p></div>
-      <span class="ml-auto">${badge(c.status, 'bg-primary/10 text-primary border-transparent capitalize')}</span></div>
+    <div class="flex flex-wrap items-center gap-4"><div class="h-14 w-14 shrink-0 rounded-full bg-primary/10 text-primary grid place-items-center text-lg font-semibold">${initials(c.name)}</div>
+      <div class="min-w-0 flex-1"><h1 class="text-2xl sm:text-3xl font-bold">${esc(c.name)}</h1><p class="text-muted-foreground">${esc(c.company)}</p></div>
+      <div class="flex items-center gap-2">${badge(c.status, 'bg-primary/10 text-primary border-transparent capitalize')}${btn('Add Deal', { icon: 'plus', action: 'open-modal', attrs: `data-modal="add-deal" data-contact="${c.id}"` })}</div></div>
     <div class="grid gap-6 md:grid-cols-2">
-      ${card(cardHead('Contact information') + `<div class="px-6 pb-6 grid gap-4 text-sm">
-        <div class="flex items-center gap-3">${li('mail', 'h-4 w-4 text-muted-foreground')}${esc(c.email)}</div>
+      ${card(cardHead('Contact information') + `<div class="px-4 sm:px-6 pb-6 grid gap-4 text-sm">
+        <div class="flex items-center gap-3 min-w-0">${li('mail', 'h-4 w-4 shrink-0 text-muted-foreground')}<span class="truncate">${esc(c.email)}</span></div>
         <div class="flex items-center gap-3">${li('phone', 'h-4 w-4 text-muted-foreground')}${esc(c.phone)}</div>
         <div class="flex items-center gap-3">${li('calendar', 'h-4 w-4 text-muted-foreground')}Last contact ${fmtDate(c.lastContact)}</div></div>`)}
-      ${card(cardHead('Company') + `<div class="px-6 pb-6 grid gap-4 text-sm"><div class="flex items-center gap-3">${li('building', 'h-4 w-4 text-muted-foreground')}${esc(c.company)}</div></div>`)}
+      ${card(cardHead('Company') + `<div class="px-4 sm:px-6 pb-6 grid gap-4 text-sm"><div class="flex items-center gap-3">${li('building', 'h-4 w-4 text-muted-foreground')}${esc(c.company)}</div></div>`)}
     </div>
-    ${card(cardHead('Deals', `${count(deals.length, 'deal')}`) + `<div class="px-6 pb-6">${table(['Product', 'Stage', 'Amount', 'Created'], deals.map((x) => tr([esc(x.product), badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage]), ugx(x.loanAmount ?? x.liabilityAmount), fmtDate(x.created)], `#/dashboard/deals/${x.id}`)), 'No deals for this contact yet.')}</div>`)}
+    ${card(cardHead('Deals', `${count(deals.length, 'deal')}`) + `<div class="px-4 sm:px-6 pb-6">${table(['Product', 'Stage', 'Amount', 'Created'], deals.map((x) => tr([esc(x.product), badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage]), `<span class="whitespace-nowrap">${ugx(x.loanAmount ?? x.liabilityAmount)}</span>`, `<span class="whitespace-nowrap">${fmtDate(x.created)}</span>`], `#/dashboard/deals/${x.id}`)), 'No deals for this contact yet.')}</div>`)}
   </div>`;
 }
 
@@ -1100,22 +1163,36 @@ function dealRows() {
     (state.dealsStage === 'all' || x.stage === state.dealsStage) &&
     (state.dealsType === 'all' || x.type === state.dealsType) &&
     (!q || [x.client, x.product].join(' ').toLowerCase().includes(q)));
-  return table(['Client Name', 'Product', 'Stage', 'Liability Amount', 'Loan Amount', 'Loan Duration (Months)', 'Actions'],
-    list.map((x) => tr([`<span class="font-medium">${esc(x.client)}</span>`, esc(x.product), badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage]), ugx(x.liabilityAmount), ugx(x.loanAmount), x.duration ?? '—', `<a href="#/dashboard/deals/${x.id}" data-row-action class="h-8 w-8 inline-grid place-items-center rounded-md hover:bg-accent">${li('eye')}</a>`], `#/dashboard/deals/${x.id}`)),
-    state.dealsTab === 'pool' ? 'The shared pool is empty.' : 'No deals match these filters.');
+  const empty = state.dealsTab === 'pool' ? 'The shared pool is empty.' : 'No deals match these filters.';
+  const cards = list.length
+    ? list.map((x) => `
+      <a href="#/dashboard/deals/${x.id}" class="block rounded-lg border p-4 hover:bg-muted/50">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0"><p class="font-medium truncate">${esc(x.client)}</p><p class="text-sm text-muted-foreground truncate">${esc(x.product)}</p></div>
+          ${badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage] + ' shrink-0')}
+        </div>
+        <div class="mt-3 flex items-center justify-between text-sm">
+          <span class="font-semibold tabular-nums">${ugx(x.loanAmount ?? x.liabilityAmount)}</span>
+          <span class="text-xs text-muted-foreground">${x.duration ? `${x.duration} months` : 'Account'}</span>
+        </div>
+      </a>`).join('')
+    : `<p class="p-6 text-center text-sm text-muted-foreground">${empty}</p>`;
+  return `<div class="md:hidden space-y-3">${cards}</div>
+    <div class="hidden md:block">${table(['Client Name', 'Product', 'Stage', 'Liability Amount', 'Loan Amount', 'Loan Duration (Months)', 'Actions'],
+      list.map((x) => tr([`<span class="font-medium">${esc(x.client)}</span>`, esc(x.product), badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage]), `<span class="whitespace-nowrap">${ugx(x.liabilityAmount)}</span>`, `<span class="whitespace-nowrap">${ugx(x.loanAmount)}</span>`, x.duration ?? '—', `<a href="#/dashboard/deals/${x.id}" data-row-action class="h-8 w-8 inline-grid place-items-center rounded-md hover:bg-accent">${li('eye')}</a>`], `#/dashboard/deals/${x.id}`)), empty)}</div>`;
 }
 function pageDeals() {
   const d = org().dash;
-  const typeBtn = (v, l) => `<button type="button" data-action="deals-type" data-value="${v}" class="px-3 h-9 rounded-md text-sm font-medium ${state.dealsType === v ? 'bg-accent' : 'hover:bg-muted'}">${l}</button>`;
+  const typeBtn = (v, l) => `<button type="button" data-action="deals-type" data-value="${v}" class="shrink-0 flex-1 md:flex-none whitespace-nowrap px-3 h-9 rounded-md text-sm font-medium ${state.dealsType === v ? 'bg-accent' : 'hover:bg-muted'}">${l}</button>`;
   return `<div class="space-y-6">
-    ${pageTitle('Deals', 'Loans and accounts moving through your pipeline.', btn('Add Deal', { icon: 'plus' }))}
-    <div class="flex items-center gap-1 w-full">${tabs([['all', 'All Deals', d.deals.filter((x) => !x.pool).length], ['institute-deals', 'Institute Deals'], ['multiple', 'Multi-Dept'], ['pool', 'Shared pool', d.deals.filter((x) => x.pool).length]], state.dealsTab, 'deals-tab')}</div>
+    ${pageTitle('Deals', 'Loans and accounts moving through your pipeline.', btn('Add Deal', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="add-deal"' }))}
+    ${tabs([['all', 'All Deals', d.deals.filter((x) => !x.pool).length], ['institute-deals', 'Institute Deals'], ['multiple', 'Multi-Dept'], ['pool', 'Shared pool', d.deals.filter((x) => x.pool).length]], state.dealsTab, 'deals-tab')}
     <div class="flex flex-col md:flex-row gap-3 md:items-center">
-      <div class="relative flex-1 max-w-sm">${li('search', 'absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground')}<input data-input="deals" value="${esc(state.dealsQuery)}" placeholder="Search deals..." class="${inputCls} pl-9"></div>
+      <div class="relative w-full md:max-w-sm">${li('search', 'absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground')}<input type="search" data-input="deals" value="${esc(state.dealsQuery)}" placeholder="Search deals..." class="${inputCls} pl-9"></div>
       <select data-change="deals-stage" class="${inputCls} md:w-48"><option value="all">All Stages</option>${STAGES.map((s) => `<option value="${s}" ${s === state.dealsStage ? 'selected' : ''}>${STAGE_LABEL[s]}</option>`).join('')}</select>
-      <div class="border rounded-md p-1 flex gap-1 w-fit">${typeBtn('all', 'All')}${typeBtn('asset', 'Assets (Loans)')}${typeBtn('liability', 'Liabilities (Accounts)')}</div>
+      <div class="border rounded-md p-1 flex gap-1 w-full md:w-fit overflow-x-auto no-scrollbar">${typeBtn('all', 'All')}${typeBtn('asset', 'Assets (Loans)')}${typeBtn('liability', 'Liabilities (Accounts)')}</div>
     </div>
-    ${card(cardHead(`Deals Management${infoTip('Click a deal to see it in full.')}`) + `<div class="px-6 pb-6" id="deals-table">${dealRows()}</div>`)}
+    ${card(cardHead(`Deals Management${infoTip('Click a deal to see it in full.')}`) + `<div class="px-4 sm:px-6 pb-6" id="deals-table">${dealRows()}</div>`)}
   </div>`;
 }
 function amortSchedule(principal, ratePct, months) {
@@ -1125,6 +1202,16 @@ function amortSchedule(principal, ratePct, months) {
   for (let m = 1; m <= months; m++) { const interest = bal * r; const princ = pay - interest; bal = Math.max(0, bal - princ); rows.push({ m, pay, interest, princ, bal }); }
   return { pay, rows, total: pay * months, interest: pay * months - principal };
 }
+const num = (n) => Math.round(n).toLocaleString('en-US');
+/* The schedule as a compact table that fits a phone: figures only, the currency said once above it. */
+const scheduleTable = (rows) => `
+  <div class="overflow-auto max-h-[28rem] rounded-md border">
+    <table class="w-full text-xs sm:text-sm tabular-nums">
+      <thead class="sticky top-0 bg-card"><tr class="border-b">${['Month', 'Payment', 'Principal', 'Interest', 'Balance'].map((h, i) => `<th class="h-10 px-2 sm:px-4 font-medium text-muted-foreground ${i ? 'text-right' : 'text-left'}">${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr class="border-b last:border-0 hover:bg-muted/50"><td class="px-2 sm:px-4 py-2">${r.m}</td>${[r.pay, r.princ, r.interest, r.bal].map((n) => `<td class="px-2 sm:px-4 py-2 text-right whitespace-nowrap">${num(n)}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+const noteOf = (n, deal) => (typeof n === 'string' ? { text: n, by: deal.assignedTo, at: deal.created } : n);
 function pageDeal(id) {
   const o = org(); const x = o.dash.deals.find((d) => d.id === id);
   if (!x) return dashPage('missing');
@@ -1133,15 +1220,15 @@ function pageDeal(id) {
   return `<div class="space-y-6">
     <a href="#/dashboard/deals" class="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">${li('left')} Back to deals</a>
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div><h1 class="text-2xl sm:text-3xl font-bold">${esc(x.product)}</h1><p class="text-muted-foreground">for <a class="text-primary hover:underline" href="#/dashboard/contacts/${x.contactId}">${esc(x.client)}</a></p></div>
-      <div class="flex gap-2">${btn('Add note', { variant: 'outline', icon: 'pencil' })}${btn('Change stage', { icon: 'chart' })}</div>
+      <div class="min-w-0"><h1 class="text-2xl sm:text-3xl font-bold">${esc(x.product)}</h1><p class="text-muted-foreground">for <a class="text-primary hover:underline" href="#/dashboard/contacts/${x.contactId}">${esc(x.client)}</a></p></div>
+      <div class="flex flex-wrap gap-2">${btn('Add note', { variant: 'outline', icon: 'pencil', action: 'open-modal', attrs: `data-modal="add-note" data-id="${x.id}"` })}${btn('Change stage', { icon: 'chart', action: 'open-modal', attrs: `data-modal="change-stage" data-id="${x.id}"` })}</div>
     </div>
-    ${card(cardHead('Deal details') + `<div class="px-6 pb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+    ${card(cardHead('Deal details') + `<div class="px-4 sm:px-6 pb-6 grid grid-cols-2 md:grid-cols-3 gap-4">
       ${field('Stage', badge(STAGE_LABEL[x.stage], STAGE_STYLE[x.stage]))}${field('Type', x.type === 'asset' ? 'Asset (loan)' : 'Liability (account)')}${field('Assigned to', esc(x.assignedTo))}
       ${field(x.loanAmount ? 'Loan amount' : 'Liability amount', ugx(x.loanAmount ?? x.liabilityAmount))}${x.loanAmount ? field('Duration', `${x.duration} months`) + field('Interest rate', `${x.rate}% a year`) : ''}
       ${field('Created', fmtDate(x.created))}${field('Source', x.pool ? 'Shared pool' : 'Storefront page')}</div>`)}
-    ${sched ? card(cardHead('Amortization', `Monthly payment ${ugx(Math.round(sched.pay))} · total interest ${ugx(Math.round(sched.interest))}`) + `<div class="px-6 pb-6 max-h-96 overflow-auto">${table(['Month', 'Payment', 'Principal', 'Interest', 'Balance'], sched.rows.map((r) => tr([r.m, ugx(Math.round(r.pay)), ugx(Math.round(r.princ)), ugx(Math.round(r.interest)), ugx(Math.round(r.bal))])))}</div>`) : ''}
-    ${card(cardHead('Notes') + `<div class="px-6 pb-6 space-y-3">${x.notes.map((n) => `<div class="rounded-md border p-3 text-sm"><p>${esc(n)}</p><p class="text-xs text-muted-foreground mt-1">${esc(x.assignedTo)} · ${fmtDate(x.created)}</p></div>`).join('')}</div>`)}
+    ${sched ? card(cardHead('Amortization', `Monthly payment ${ugx(Math.round(sched.pay))} · total interest ${ugx(Math.round(sched.interest))}`, btn('Download PDF', { icon: 'download', variant: 'outline', action: 'deal-pdf', attrs: `data-id="${x.id}"` })) + `<div class="px-4 sm:px-6 pb-6"><p class="text-xs text-muted-foreground mb-2">Amounts in UGX</p>${scheduleTable(sched.rows)}</div>`) : ''}
+    ${card(cardHead('Notes', '', btn('Add note', { variant: 'outline', icon: 'plus', action: 'open-modal', attrs: `data-modal="add-note" data-id="${x.id}"` })) + `<div class="px-4 sm:px-6 pb-6 space-y-3">${x.notes.length ? x.notes.map((n) => noteOf(n, x)).map((n) => `<div class="rounded-md border p-3 text-sm"><p class="whitespace-pre-line">${esc(n.text)}</p><p class="text-xs text-muted-foreground mt-1">${esc(n.by)} · ${fmtDate(n.at)}</p></div>`).join('') : '<p class="text-sm text-muted-foreground">No notes yet.</p>'}</div>`)}
   </div>`;
 }
 
@@ -1149,83 +1236,699 @@ function pageDeal(id) {
 function pageProducts() {
   const d = org().dash;
   return `<div class="space-y-6">
-    ${pageTitle('Products', 'What your bank offers. Published products appear on your storefront.', btn('Add Product', { icon: 'plus' }))}
-    ${card(cardHead(`Products Management${infoTip('Products, who looks after them, and whether they are live.')}`, `${d.products.length} products`) + `<div class="px-6 pb-6">${table(['Name', 'Description', 'Departments', 'Assigned User', 'Status', 'Actions'],
-      d.products.map((p) => tr([`<span class="font-medium">${esc(p.name)}</span><div class="text-xs text-muted-foreground">${esc(p.category)}</div>`, `<span class="line-clamp-2 max-w-xs">${esc(p.description)}</span>`, p.departments.map((x) => badge(x, 'bg-secondary text-secondary-foreground border-transparent')).join(' '), esc(p.assigned), p.active ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Inactive', 'bg-muted text-muted-foreground border-transparent'), rowActions()])))}</div>`)}
+    ${pageTitle('Products', 'What your bank offers. Published products appear on your storefront.', btn('Add Product', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="add-product"' }))}
+    ${card(cardHead(`Products Management${infoTip('Products, who looks after them, and whether they are live.')}`, `${d.products.length} products`) + `<div class="px-4 sm:px-6 pb-6">${table(['Name', 'Description', 'Departments', 'Assigned User', 'Status', 'Actions'],
+      d.products.map((p) => tr([`<span class="font-medium">${esc(p.name)}</span><div class="text-xs text-muted-foreground">${esc(p.category)}</div>`, `<span class="line-clamp-2 min-w-[12rem] max-w-xs">${esc(p.description)}</span>`, p.departments.map((x) => badge(x, 'bg-secondary text-secondary-foreground border-transparent whitespace-nowrap')).join(' '), `<span class="whitespace-nowrap">${esc(p.assigned)}</span>`, p.active ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Inactive', 'bg-muted text-muted-foreground border-transparent'), rowActions()])))}</div>`)}
   </div>`;
 }
 function pageCategories() {
   const d = org().dash;
   return `<div class="space-y-6">
-    ${pageTitle('Product Categories', 'Groups products, here and on your storefront.', btn('Add Category', { icon: 'plus' }))}
-    ${card(cardHead('Categories') + `<div class="px-6 pb-6">${table(['Name', 'Description', 'Value %', 'Created', 'Actions'], d.categories.map((c) => tr([`<span class="font-medium">${esc(c.name)}</span>`, esc(c.description), `${c.value}%`, fmtDate(c.created), rowActions()])))}</div>`)}
+    ${pageTitle('Product Categories', 'Groups products, here and on your storefront.', btn('Add Category', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="add-category"' }))}
+    ${card(cardHead('Categories') + `<div class="px-4 sm:px-6 pb-6">${table(['Name', 'Description', 'Value %', 'Created', 'Actions'], d.categories.map((c) => tr([`<span class="font-medium whitespace-nowrap">${esc(c.name)}</span>`, `<span class="min-w-[12rem] inline-block">${esc(c.description)}</span>`, `${c.value}%`, `<span class="whitespace-nowrap">${fmtDate(c.created)}</span>`, rowActions()])))}</div>`)}
   </div>`;
 }
 function pageStorefront() {
   const o = org(); const d = o.dash; const url = `#/site/b/${o.code}`;
   return `<div class="space-y-6">
     ${pageTitle('Storefront', 'Your bank\'s public page, and each officer\'s own page.', `<a href="${url}" class="inline-flex items-center gap-2 rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90">${li('external')} Open bank page</a>`)}
-    ${card(`<div class="p-6 pb-4"><h3 class="flex items-center gap-2 text-lg font-semibold">${li('globe', 'h-5 w-5')}Bank page${infoTip('The page customers see.')}</h3></div>
-      <div class="px-6 pb-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+    ${card(`<div class="p-4 sm:p-6 pb-4"><h3 class="flex items-center gap-2 text-lg font-semibold">${li('globe', 'h-5 w-5')}Bank page${infoTip('The page customers see.')}</h3></div>
+      <div class="px-4 sm:px-6 pb-6 grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
         <div class="space-y-1 text-sm">
           <p class="flex items-center gap-2"><span class="font-medium">${esc(o.name)}</span>${badge('live', 'bg-primary text-primary-foreground border-transparent')}</p>
           <p class="text-muted-foreground">${esc(o.tagline)}</p>
           <p class="text-muted-foreground">Address <a class="text-primary hover:underline" href="${url}">/b/${o.code}</a> · ${o.products.length} products · ${o.goals.length - 1} goals</p>
         </div>
-        <div class="flex gap-2">${btn('Hero images', { variant: 'outline' })}${btn('Edit content', { variant: 'outline', icon: 'pencil' })}</div>
+        <div class="flex flex-wrap gap-2">${btn('Hero images', { variant: 'outline' })}${btn('Edit content', { variant: 'outline', icon: 'pencil' })}</div>
       </div>
-      <div class="px-6 pb-6"><div class="grid grid-cols-4 gap-2">${HERO_IMAGES[o.id].map((img) => `<img src="${img.src}" alt="${esc(img.alt)}" style="object-position:${img.pos}" class="aspect-[4/3] w-full rounded-md object-cover border">`).join('')}</div></div>`)}
-    ${card(`<div class="p-6 pb-4"><h3 class="flex items-center gap-2 text-lg font-semibold">${li('users', 'h-5 w-5')}Officers' pages${infoTip('Leads from an officer\'s page go to that officer.')}</h3></div>
-      <div class="px-6 pb-6">${table(['Salesperson', 'Address', 'Status', 'Actions'], d.pages.map((p) => tr([`<span class="font-medium">${esc(p.name)}</span>`, `<span class="text-muted-foreground">/b/${o.code}/${p.slug}</span>`, badge(p.live ? 'live' : 'off', p.live ? 'bg-primary text-primary-foreground border-transparent' : 'bg-secondary text-secondary-foreground border-transparent'), rowActions()])))}</div>`)}
+      <div class="px-4 sm:px-6 pb-6"><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${HERO_IMAGES[o.id].map((img) => `<img src="${img.src}" alt="${esc(img.alt)}" style="object-position:${img.pos}" class="aspect-[4/3] w-full rounded-md object-cover border">`).join('')}</div></div>`)}
+    ${card(`<div class="p-4 sm:p-6 pb-4"><h3 class="flex items-center gap-2 text-lg font-semibold">${li('users', 'h-5 w-5')}Officers' pages${infoTip('Leads from an officer\'s page go to that officer.')}</h3></div>
+      <div class="px-4 sm:px-6 pb-6">${table(['Salesperson', 'Address', 'Status', 'Actions'], d.pages.map((p) => tr([`<span class="font-medium whitespace-nowrap">${esc(p.name)}</span>`, `<span class="text-muted-foreground whitespace-nowrap">/b/${o.code}/${p.slug}</span>`, badge(p.live ? 'live' : 'off', p.live ? 'bg-primary text-primary-foreground border-transparent' : 'bg-secondary text-secondary-foreground border-transparent'), rowActions()])))}</div>`)}
   </div>`;
 }
 
-/* ---- Amortization ---- */
-function amortResult() {
-  const a = state.amort; const amount = Number(a.amount) || 0, rate = Number(a.rate) || 0, months = Math.max(1, Math.min(600, Number(a.months) || 1));
-  if (!amount) return `<p class="text-sm text-muted-foreground">Enter a loan amount to see the schedule.</p>`;
-  const s = amortSchedule(amount, rate, months); const f = (n) => `${a.currency} ${Math.round(n).toLocaleString('en-US')}`;
-  const tile = (label, v) => `<div class="rounded-lg border p-4"><p class="text-sm text-muted-foreground">${label}</p><p class="text-xl font-bold mt-1">${v}</p></div>`;
-  return `<div class="grid gap-4 sm:grid-cols-3">${tile('Monthly payment', f(s.pay))}${tile('Total interest', f(s.interest))}${tile('Total payment', f(s.total))}</div>
-    <div class="mt-6 max-h-[28rem] overflow-auto">${table(['Month', 'Payment', 'Principal', 'Interest', 'Balance'], s.rows.map((r) => tr([r.m, f(r.pay), f(r.princ), f(r.interest), f(r.bal)])))}</div>`;
+/* ---- Amortization: a copy of the dashboard's Amortization Calculator (screens/dashboard/Amortization.tsx) ---- */
+const AMORT_EMPTY = { loanAmount: '', interestRate: '', loanDuration: '', salary: '', runningLoan: '', clientId: '', clientName: '', contactPhone: '', email: '', clientEmployer: '' };
+const CURRENCY = { code: 'UGX', symbol: 'USh', name: 'Ugandan Shilling' };
+/* Categories of type Asset (Loans): the only ones the calculator lists. */
+const ASSET_CATS = new Set(['loans', 'business', 'mortgages', 'agri']);
+const loanCategories = () => org().categories.filter((c) => ASSET_CATS.has(c.id) || c.asset);
+const amortCategoryId = () => { const cats = loanCategories(); const a = state.amort; return cats.some((c) => c.id === a.categoryId) ? a.categoryId : (cats[0] || {}).id || ''; };
+const amortProducts = () => org().products.filter((p) => p.cat === amortCategoryId() && LOAN_TERMS[p.id]);
+function resetAmort() {
+  Object.assign(state.amort, { categoryId: '', productId: '', form: { ...AMORT_EMPTY }, result: null, attempted: false, clientSearch: '', clientOpen: false });
+  state.amort.submittedPhones.clear();
 }
-function pageAmortization() {
-  const a = state.amort; const products = org().products.filter((p) => !['savings', 'accounts'].includes(p.cat) || p.id === 'quick-loan');
-  const f = (label, key, ph, type = 'number') => `<div class="space-y-2"><label class="text-sm font-medium">${label}</label><input type="${type}" data-input="amort" data-key="${key}" value="${esc(a[key])}" placeholder="${ph}" class="${inputCls}"></div>`;
+const isMissing = (v) => v === '' || v === '0';
+const phoneValid = (p) => /^\+?\d{1,13}$/.test(p);
+const fmtMoney = (n) => `${CURRENCY.symbol}${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const round2 = (n) => (n && isFinite(n) ? Math.round(n * 100) / 100 : 0);
+const loanFigures = (f) => ({ loanAmount: parseFloat(f.loanAmount) || 0, interestRate: parseFloat(f.interestRate) || 0, loanMonths: parseInt(f.loanDuration, 10) || 0, salary: parseFloat(f.salary) || 0, runningLoan: parseFloat(f.runningLoan) || 0 });
+
+/* Month by month: payment, principal, interest, balance (AmortizationTable.tsx). */
+function paymentSchedule(loanAmount, interestRate, months, monthlyPayment) {
+  const r = interestRate / 100 / 12;
+  const pay = monthlyPayment ?? (loanAmount * (r * (1 + r) ** months)) / ((1 + r) ** months - 1);
+  const rows = []; let bal = loanAmount;
+  for (let month = 1; month <= months; month++) {
+    const interest = bal * r; const principal = pay - interest; bal = Math.max(0, bal - principal);
+    rows.push({ month, payment: pay, principal, interest, balance: bal });
+    if (bal === 0) break;
+  }
+  return rows;
+}
+
+function amortErrors() {
+  const a = state.amort; const f = a.form; const n = loanFigures(f); const at = a.attempted;
+  return {
+    loanAmount: at && n.loanAmount <= 0 ? 'required' : '',
+    interestRate: at && n.interestRate <= 0 ? 'required' : '',
+    loanDuration: at && n.loanMonths <= 0 ? 'required' : '',
+    clientName: at && isMissing(f.clientName) ? 'required' : '',
+    contactPhone: at && isMissing(f.contactPhone) ? 'required' : at && !phoneValid(f.contactPhone) ? 'Must be max 13 digits(Only numbers and optional +)' : '',
+    email: at && f.email && !f.email.includes('@') ? 'Must contain @' : '',
+    product: at && !a.productId ? 'required' : '',
+    category: at && !amortCategoryId() ? 'required' : '',
+  };
+}
+
+const amortLabel = (forId, icon, text, err, extra = '') => `<label for="${forId}" class="text-sm font-medium leading-none flex items-center gap-1">${icon ? li(icon) : ''}${text}${extra}<span id="err-${forId}" class="text-amber-500 text-xs font-normal ml-1">${err ? `(${esc(err)})` : ''}</span></label>`;
+const amortInput = (key, { type = 'number', ph = '', err = '', cls = '', attrs = '' } = {}) => `<input id="amort-${key}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : ''} data-input="amort" data-key="${key}" value="${esc(state.amort.form[key])}" placeholder="${esc(ph)}" ${attrs} class="${inputCls} ${err ? 'border-amber-300 focus:ring-amber-400' : ''} ${cls}">`;
+const nativeSelect = (id, change, options, value, placeholder, err) => `<select id="${id}" data-change="${change}" class="${inputCls} ${err ? 'border-amber-300' : ''} ${value ? '' : 'text-muted-foreground'}">
+  ${value ? '' : `<option value="" selected disabled hidden>${esc(placeholder)}</option>`}${options.map(([v, l]) => `<option class="text-foreground" value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const amberAlert = (text) => `<div role="alert" class="relative w-full rounded-lg border border-amber-200 bg-amber-50 p-4 flex gap-3 text-sm">${li('alert', 'h-4 w-4 text-amber-600 shrink-0 mt-0.5')}<p class="text-amber-800">${text}</p></div>`;
+
+/* "Select Client": search the bank's contacts and fill the client fields from one. */
+function clientMatches() {
+  const q = state.amort.clientSearch.trim().toLowerCase();
+  return org().dash.contacts.filter((c) => !q || [c.name, c.email, c.phone, c.company].join(' ').toLowerCase().includes(q)).slice(0, 8);
+}
+const clientList = () => {
+  const list = clientMatches();
+  return list.length ? list.map((c) => `<button type="button" data-action="amort-client-pick" data-id="${c.id}" class="w-full text-left px-3 py-2 text-sm rounded-sm hover:bg-accent flex items-center justify-between gap-2 ${c.id === state.amort.form.clientId ? 'bg-accent' : ''}">
+      <span class="min-w-0"><span class="block truncate">${esc(c.name)}</span><span class="block text-xs text-muted-foreground truncate">${esc(c.phone)} · ${esc(c.company)}</span></span>${c.id === state.amort.form.clientId ? li('check', 'h-4 w-4 shrink-0') : ''}</button>`).join('')
+    : '<p class="py-6 text-center text-sm text-muted-foreground">No clients found</p>';
+};
+function clientCombobox() {
+  const a = state.amort; const picked = org().dash.contacts.find((c) => c.id === a.form.clientId);
+  return `<div class="relative" id="amort-client-box">
+    <div class="relative">${li('search', 'absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground')}
+      <input id="amort-client-search" type="text" autocomplete="off" data-input="amort-client-search" value="${esc(a.clientOpen ? a.clientSearch : picked ? picked.name : '')}" placeholder="Search for a client..." class="${inputCls} pl-9 ${picked ? 'pr-9' : ''}">
+      ${picked ? `<button type="button" data-action="amort-client-clear" class="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 grid place-items-center rounded-sm text-muted-foreground hover:text-foreground" aria-label="Clear client">${li('x')}</button>` : ''}</div>
+    <div id="amort-client-list" class="${a.clientOpen ? '' : 'hidden'} absolute z-30 mt-1 w-full max-h-64 overflow-y-auto rounded-md border bg-popover text-popover-foreground p-1 shadow-md">${clientList()}</div>
+  </div>`;
+}
+
+function amortResults() {
+  const r = state.amort.result; const f = state.amort.form;
+  if (!r) return `<div class="text-center text-muted-foreground py-8">${li('calculator', 'h-12 w-12 mx-auto mb-4 opacity-50')}<p>Enter loan details and click calculate to see results</p></div>`;
+  const pct = r.salaryPercentage;
+  const tile = (label, value, cls = '', note = '') => `<div class="p-4 border rounded-lg"><div class="text-sm text-muted-foreground">${label}</div><div class="text-xl sm:text-2xl font-bold break-words ${cls}">${value}</div>${note}</div>`;
+  return `<div class="space-y-4">
+    <div class="grid grid-cols-1 gap-4">
+      ${tile(`Monthly Payment${infoTip('What the client pays each month.')}`, fmtMoney(r.monthlyPayment))}
+      ${tile(`Total Interest Paid${infoTip('Interest over the whole loan.')}`, fmtMoney(r.totalInterest), 'text-orange-600')}
+      ${tile(`Loan Payment as % of Salary${infoTip('Above 30% is high risk.')}`, `${pct.toFixed(2)}%`, pct > 30 ? 'text-red-600' : pct > 20 ? 'text-yellow-600' : 'text-green-600', `<div class="text-xs text-muted-foreground mt-1">${pct > 30 ? 'High risk' : pct > 20 ? 'Moderate risk' : 'Low risk'}</div>`)}
+      ${tile('Net Loan Amount (After Running Loan)', fmtMoney(r.netLoanAmount), 'text-blue-600')}
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2 pt-4 w-full">
+      <button type="button" data-action="amort-submit" class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90 w-full sm:w-auto transition-transform duration-100 active:scale-95">${li('download')}Download PDF Report</button>
+    </div>
+    ${state.amort.attempted && !state.amort.productId ? `<div class="mt-2">${amberAlert('Please select a product before submitting.')}</div>` : ''}
+    ${f.clientName ? `<div class="border-t pt-4 mt-2"><h3 class="font-semibold mb-2">Client Summary</h3><div class="text-sm space-y-1 break-words">
+      <div><strong>Name:</strong> ${esc(f.clientName)}</div>${f.contactPhone ? `<div><strong>Phone:</strong> ${esc(f.contactPhone)}</div>` : ''}${f.email ? `<div><strong>Email:</strong> ${esc(f.email)}</div>` : ''}${f.clientEmployer ? `<div><strong>Employer:</strong> ${esc(f.clientEmployer)}</div>` : ''}</div></div>` : ''}
+  </div>`;
+}
+
+function amortScheduleCard() {
+  const r = state.amort.result; if (!r) return '';
+  const n = loanFigures(state.amort.form);
+  const rows = paymentSchedule(n.loanAmount, n.interestRate, n.loanMonths);
   return `<div class="space-y-6">
-    <h1 class="text-3xl font-bold">Amortization Calculator${infoTip('Work out a loan\'s monthly payments.')}</h1>
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
-      ${card(`<div class="p-6 pb-4"><h3 class="text-2xl font-semibold">Loan Details</h3></div><div class="px-6 pb-6 space-y-4">
-        <div class="space-y-2"><label class="text-sm font-medium">Product</label><select data-change="amort-product" class="${inputCls}"><option value="">Select product</option>${products.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
-        <div class="space-y-2"><label class="text-sm font-medium">Currency</label><select data-change="amort-currency" class="${inputCls}">${['UGX', 'USD', 'KES'].map((c) => `<option ${c === a.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-        ${f('Loan amount', 'amount', `Enter loan amount in ${a.currency}`)}${f('Interest rate (% a year)', 'rate', 'Enter interest rate')}${f('Duration (months)', 'months', 'Enter duration in months')}
-        ${btn('Download PDF', { icon: 'download', variant: 'outline', attrs: 'data-msg="Demo: no PDF is made."' })}
-      </div>`)}
-      ${card(`<div class="p-6 pb-4"><h3 class="text-2xl font-semibold">Schedule</h3></div><div class="px-6 pb-6" id="amort-result">${amortResult()}</div>`)}
+    <div class="w-full">
+      <div class="grid w-full grid-cols-1 h-10 items-center rounded-md bg-muted p-1 text-muted-foreground"><span class="inline-flex items-center justify-center rounded-sm px-3 py-1.5 text-sm font-medium bg-background text-foreground shadow-sm">Payment Schedule</span></div>
+      <div class="mt-2">${card(cardHead(`Payment Schedule${infoTip('Each payment covers the month\'s interest first, the rest reduces the balance.')}`, 'Monthly breakdown of principal and interest payments') + `
+        <div class="px-4 sm:px-6 pb-6"><div class="max-h-96 overflow-auto">
+          <table class="w-full caption-bottom text-sm tabular-nums">
+            <thead class="sticky top-0 bg-card [&_tr]:border-b"><tr class="border-b">${['Month', 'Payment', 'Principal', 'Interest', 'Balance'].map((h) => `<th class="h-12 px-4 text-left align-middle font-medium text-muted-foreground whitespace-nowrap">${h}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map((p) => `<tr class="border-b last:border-0 transition-colors hover:bg-muted/50"><td class="p-4 align-middle">${p.month}</td>${[p.payment, p.principal, p.interest, p.balance].map((v) => `<td class="p-4 align-middle whitespace-nowrap">${fmtMoney(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div></div>`)}</div>
     </div>
   </div>`;
+}
+
+function amortAlert() {
+  const f = state.amort.form;
+  const missing = ['loanAmount', 'interestRate', 'loanDuration', 'clientName', 'contactPhone'].filter((k) => isMissing(f[k])).length;
+  return state.amort.attempted && missing > 0 ? amberAlert(`${missing} required field${missing > 1 ? 's are' : ' is'} missing. Fields highlighted below must be filled in before calculating.`) : '';
+}
+/* After a keystroke: update the warnings, results and schedule around the fields, never the field being typed in
+   (redrawing it moved the cursor to the start, so figures came out backwards). */
+function syncAmort() {
+  if (!$('#amort-page')) return;
+  const err = amortErrors();
+  ['loanAmount', 'interestRate', 'loanDuration', 'clientName', 'contactPhone', 'email'].forEach((k) => {
+    const note = $(`#err-amort-${k}`); if (note) note.textContent = err[k] ? `(${err[k]})` : '';
+    const input = $(`#amort-${k}`); if (input) { input.classList.toggle('border-amber-300', !!err[k]); input.classList.toggle('focus:ring-amber-400', !!err[k]); }
+  });
+  $('#amort-alert').innerHTML = amortAlert();
+  $('#amort-results').innerHTML = amortResults();
+  $('#amort-schedule').innerHTML = amortScheduleCard();
+}
+function pageAmortization() {
+  const a = state.amort; const f = a.form; const err = amortErrors();
+  const cats = loanCategories(); const catId = amortCategoryId(); const products = amortProducts();
+  const cat = cats.find((c) => c.id === catId);
+  const productField = catId && !products.length
+    ? `<div class="rounded-md border border-dashed p-3 space-y-2"><p class="text-sm text-muted-foreground">${esc(cat.label)} has no products yet.</p>${btn('Create a product', { icon: 'plus', variant: 'outline', action: 'open-modal', attrs: 'data-modal="add-product"' })}</div>`
+    : nativeSelect('amort-product', 'amort-product', products.map((p) => [p.id, `${p.name} (${LOAN_TERMS[p.id].rate}% APR)`]), a.productId, 'Select product', err.product);
+  return `<div class="space-y-6" id="amort-page">
+    <div class="flex items-center gap-2">${li('calculator', 'h-8 w-8 text-primary shrink-0')}<h1 class="text-2xl sm:text-3xl font-bold">Amortization Calculator${infoTip('Work out a loan\'s monthly payments, then download the report.')}</h1></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      ${card(`<div class="p-4 sm:p-6 space-y-1.5"><h3 class="text-xl sm:text-2xl font-semibold leading-none tracking-tight">Loan Details${infoTip('Loan and client details.')}</h3><p class="text-sm text-muted-foreground">Enter the loan and client information to calculate amortization</p></div>
+        <div class="p-4 sm:p-6 pt-0 sm:pt-0 space-y-4">
+          <div id="amort-alert">${amortAlert()}</div>
+          <div class="space-y-2">${amortLabel('amort-category', 'tag', 'Product Category *', err.category)}
+            ${nativeSelect('amort-category', 'amort-category', cats.map((c) => [c.id, `${c.label} — Asset (Loans)`]), catId, 'Select a loans category', err.category)}</div>
+          <div class="space-y-2">${amortLabel('amort-currency', 'banknote', 'Currency')}
+            <select id="amort-currency" class="${inputCls}"><option value="UGX" selected>${CURRENCY.symbol}  UGX - ${CURRENCY.name}</option></select></div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-1">${amortLabel('amort-loanAmount', 'dollar', `Loan Amount (${CURRENCY.code})`, err.loanAmount, infoTip('How much the client borrows.'))}${amortInput('loanAmount', { ph: `Enter loan amount in ${CURRENCY.code}`, err: err.loanAmount })}</div>
+            <div class="space-y-1">${amortLabel('amort-product', '', 'Product *', err.product)}${productField}</div>
+            <div class="space-y-1">${amortLabel('amort-interestRate', 'percent', 'Interest Rate (% per year)', err.interestRate, infoTip('Filled in from the product; you can change it.'))}${amortInput('interestRate', { ph: 'Enter interest rate', err: err.interestRate, cls: a.productId ? 'bg-muted' : '', attrs: 'step="0.01"' })}
+              ${a.productId ? '<p class="text-xs text-muted-foreground">Auto-populated from selected product</p>' : ''}</div>
+            <div class="space-y-1">${amortLabel('amort-loanDuration', 'calendar', 'Loan Duration (months)', err.loanDuration, infoTip('Number of monthly payments.'))}${amortInput('loanDuration', { ph: 'Enter duration in months', err: err.loanDuration, attrs: 'inputmode="numeric"' })}</div>
+            <div class="space-y-1">${amortLabel('amort-salary', 'dollar', `Monthly Salary (${CURRENCY.code})`, '', infoTip('Used for payment as a share of salary.'))}${amortInput('salary', { ph: `Enter monthly salary in ${CURRENCY.code}` })}</div>
+            <div class="space-y-2 md:col-span-2">${amortLabel('amort-runningLoan', 'dollar', `Running Loan Amount (${CURRENCY.code})`, '', infoTip('What the client still owes on other loans.'))}${amortInput('runningLoan', { ph: `Enter existing loan amount in ${CURRENCY.code}` })}</div>
+          </div>
+          <div class="border-t pt-4 mt-6">
+            <h3 class="text-lg font-semibold mb-4">Client Information</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="space-y-2"><label for="amort-client-search" class="text-sm font-medium leading-none">Select Client</label>${clientCombobox()}</div>
+              <div class="space-y-2">${amortLabel('amort-clientName', 'user', 'Client Name', err.clientName)}${amortInput('clientName', { type: 'text', ph: 'Enter client name', err: err.clientName })}</div>
+              <div class="space-y-2">${amortLabel('amort-contactPhone', 'phone', 'Contact Phone', err.contactPhone)}${amortInput('contactPhone', { type: 'tel', ph: 'Enter 12-digit phone number', err: err.contactPhone, attrs: 'maxlength="13" data-blur="amort-phone"' })}</div>
+              <div class="space-y-2">${amortLabel('amort-email', 'mail', 'Email', err.email, '<span class="text-muted-foreground text-xs font-normal ml-1">(optional)</span>')}${amortInput('email', { type: 'email', ph: 'Enter email address', err: err.email })}</div>
+              <div class="space-y-2">${amortLabel('amort-clientEmployer', 'building', 'Client Employer')}${amortInput('clientEmployer', { type: 'text', ph: 'Enter employer name' })}</div>
+            </div>
+          </div>
+          <div class="flex gap-2 pt-4">
+            <button type="button" data-action="amort-calculate" class="flex-1 inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 text-white bg-[#0A1F5C] hover:bg-[#0A1F5C]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A1F5C] focus-visible:ring-offset-2 active:scale-95 transition transform duration-100">Calculate Amortization</button>
+            <button type="button" data-action="amort-reset" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 border border-input bg-background hover:bg-accent active:scale-95 transition transform duration-100">Reset</button>
+          </div>
+        </div>`, 'min-w-0')}
+      ${card(`<div class="p-4 sm:p-6 space-y-1.5"><h3 class="text-xl sm:text-2xl font-semibold leading-none tracking-tight">Calculation Results${infoTip('The figures for these loan details.')}</h3><p class="text-sm text-muted-foreground">Amortization breakdown and loan analysis in ${CURRENCY.name}</p></div>
+        <div class="p-4 sm:p-6 pt-0 sm:pt-0" id="amort-results">${amortResults()}</div>`, 'min-w-0 self-start')}
+    </div>
+    <div id="amort-schedule">${amortScheduleCard()}</div>
+  </div>`;
+}
+
+/* Re-draw the page without losing the field being typed in. */
+function refreshAmort() {
+  const page = $('#amort-page'); if (!page) return;
+  const active = document.activeElement; const id = active && active.id; let pos = null;
+  try { pos = active.selectionStart; } catch (_) { /* number inputs have no caret position */ }
+  page.outerHTML = pageAmortization();
+  const el = id && document.getElementById(id);
+  if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) { /* ignore */ } }
+}
+
+/* The phone number belongs to a client the bank already has: offer their record (Amortization.tsx's phone check). */
+function checkExistingClientByPhone() {
+  const f = state.amort.form; const phone = f.contactPhone.trim();
+  if (!phoneValid(phone)) return false;
+  const c = org().dash.contacts.find((x) => x.phone.replace(/\s/g, '') === phone);
+  if (!c) return false;
+  const same = f.clientName === c.name && f.email === (c.email === '—' ? '' : c.email) && f.clientEmployer === c.company;
+  if (same) return false;
+  state.modal = { kind: 'phone-match', id: c.id }; showModal(false);
+  return true;
+}
+const fillClient = (c) => Object.assign(state.amort.form, { clientId: c.id, clientName: c.name, contactPhone: c.phone.replace(/\s/g, ''), email: c.email === '—' ? '' : c.email, clientEmployer: c.company });
+
+function calculateAmortization() {
+  const a = state.amort; const f = a.form; const n = loanFigures(f);
+  a.attempted = true;
+  const fail = (msg) => { refreshAmort(); toast(msg); };
+  if (n.loanAmount <= 0 || n.interestRate <= 0 || n.loanMonths <= 0 || !f.clientName.trim() || !f.contactPhone.trim()) return fail('Missing fields: please fill in loan amount, interest rate, duration, customer name, and phone number.');
+  if (!phoneValid(f.contactPhone)) return fail('Invalid phone number: max 13 digits (only numbers and optional +).');
+  if (f.email && !f.email.includes('@')) return fail('Invalid email: email address must contain @.');
+  if (n.loanAmount > 9999999999999.99) return fail('Amount too large: the most allowed is 9,999,999,999,999.99.');
+  const r = n.interestRate / 100 / 12; const factor = (1 + r) ** n.loanMonths;
+  const monthlyPayment = (n.loanAmount * r * factor) / (factor - 1);
+  if (!isFinite(monthlyPayment)) return fail('Calculation error: please check your inputs.');
+  const totalInterest = monthlyPayment * n.loanMonths - n.loanAmount;
+  a.result = { monthlyPayment: round2(monthlyPayment), totalInterest: round2(totalInterest), salaryPercentage: round2(n.salary > 0 ? (monthlyPayment / n.salary) * 100 : 0), netLoanAmount: round2(n.loanAmount - n.runningLoan) };
+  refreshAmort();
+  checkExistingClientByPhone();
+}
+
+/* "Download PDF Report": the report, and the deal saved as a Prospect (with the client, if new). In memory only. */
+function submitAmortization() {
+  const a = state.amort; const f = a.form; const n = loanFigures(f); const o = org(); const d = o.dash;
+  a.attempted = true;
+  const fail = (msg) => { refreshAmort(); toast(msg); };
+  if (!amortCategoryId()) return fail('No category selected: please select a loans category.');
+  if (!a.productId) return fail('No product selected: please select a loan product.');
+  if (n.loanAmount <= 0) return fail('Invalid loan amount: please enter a valid loan amount.');
+  if (!f.clientName.trim()) return fail('Customer name required.');
+  if (!f.contactPhone.trim()) return fail('Phone number required.');
+  if (!phoneValid(f.contactPhone)) return fail('Invalid phone number.');
+  if (f.email && !f.email.includes('@')) return fail('Invalid email: email address must contain @.');
+
+  downloadPDF({ ...f, institute: o.name, Department: o.user.department, name: userName(), preparerEmail: o.user.email, role: o.user.role, themeColor: o.color }, a.result);
+
+  const phone = f.contactPhone.trim();
+  if (a.submittedPhones.has(phone)) return;
+  a.submittedPhones.add(phone);
+  const p = o.products.find((x) => x.id === a.productId);
+  let c = d.contacts.find((x) => x.id === f.clientId) || d.contacts.find((x) => x.phone.replace(/\s/g, '') === phone);
+  if (!c) {
+    c = { id: `${o.id}-c${Date.now()}`, name: f.clientName.trim(), company: f.clientEmployer.trim() || 'Walk-in client', email: f.email.trim() || '—', phone, lastContact: today(), status: 'lead' };
+    d.contacts.unshift(c);
+  }
+  const deal = {
+    id: `${o.id}-d${Date.now()}`, contactId: c.id, client: c.name, product: p.name, productId: p.id, type: 'asset', stage: 'prospect',
+    loanAmount: n.loanAmount, liabilityAmount: null, duration: n.loanMonths, rate: n.interestRate,
+    assignedTo: userName(), created: today(), pool: false,
+    notes: [{ text: 'Deal created from the Amortization Calculator.', by: userName(), at: today() }],
+  };
+  d.deals.unshift(deal);
+  d.notifications.unshift({ title: 'Deal created', body: `${c.name}: ${p.name}, ${STAGE_LABEL.prospect}.`, when: 'Just now', unread: true });
+  toast(`PDF downloaded. Deal saved for ${c.name} as a Prospect.`);
+}
+
+/* The PDF report: a copy of components/amortization/PDFDownload.tsx. */
+function downloadPDF(formData, result) {
+  const J = window.jspdf;
+  if (!J || !J.jsPDF) { toast('The PDF tool has not loaded yet. Check your internet connection and try again.'); return; }
+  const doc = new J.jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth(); const pageHeight = doc.internal.pageSize.getHeight();
+  const formatCurrency = fmtMoney;
+  const formatWhole = (amount) => formatCurrency(Math.round(amount || 0)).replace(/\.00$/, '');
+  const MARGIN = 15, CONTENT_W = pageWidth - MARGIN * 2, CONTENT_BOTTOM = pageHeight - 20, HEADER_H = 32, ROW_H = 8, TABLE_HEAD_H = 9;
+  const themeHex = /^#[0-9a-f]{6}$/i.test(formData.themeColor || '') ? formData.themeColor : '#2980B9';
+  const shade = (hex, amt) => toRgb(hex).map((v) => Math.round(v * (1 - amt)));
+  const tint = (hex, amt) => toRgb(hex).map((v) => Math.round(v + (255 - v) * amt));
+  const primary = toRgb(themeHex), cardFill = shade(themeHex, 0.18), deep = shade(themeHex, 0.42);
+  const labelTint = tint(themeHex, 0.90), altRowTint = tint(themeHex, 0.96), anniversaryTint = tint(themeHex, 0.80), onDarkCaption = tint(themeHex, 0.62);
+  const white = [255, 255, 255], textDark = [45, 48, 54], textMuted = [120, 124, 132], borderLight = [223, 227, 233];
+  doc.setLineWidth(0.2);
+  const setFill = (c) => doc.setFillColor(c[0], c[1], c[2]);
+  const setDraw = (c) => doc.setDrawColor(c[0], c[1], c[2]);
+  const setText = (c) => doc.setTextColor(c[0], c[1], c[2]);
+  const addRect = (x, y, w, h, fill, stroke) => { setFill(fill); if (stroke) { setDraw(stroke); doc.rect(x, y, w, h, 'FD'); } else doc.rect(x, y, w, h, 'F'); };
+  const reportId = `RPT-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+  const dateStr = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  const drawBankHeader = () => {
+    addRect(0, 0, pageWidth, HEADER_H, primary);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(19); setText(white);
+    doc.text((formData.institute || 'Financial Institution').toUpperCase(), MARGIN, 15);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); setText(onDarkCaption);
+    doc.text('Loan Amortization Report', MARGIN, 21.5);
+    if (formData.Department) { doc.setFontSize(8); doc.text(`Department: ${formData.Department}`, MARGIN, 27); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); setText(white);
+    doc.text(reportId, pageWidth - MARGIN, 15, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); setText(onDarkCaption);
+    doc.text(`Statement Date: ${dateStr}`, pageWidth - MARGIN, 21.5, { align: 'right' });
+  };
+  const drawInfoGrid = (startY) => {
+    let y = startY; const labelW = 28, valueW = 62;
+    const leftLabelX = MARGIN, leftValueX = MARGIN + labelW, rightLabelX = MARGIN + 90, rightValueX = rightLabelX + labelW;
+    addRect(MARGIN, y, 90, TABLE_HEAD_H, primary, borderLight); addRect(MARGIN + 90, y, 90, TABLE_HEAD_H, primary, borderLight);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); setText(white);
+    doc.text('CLIENT DETAILS', leftLabelX + 4, y + 6); doc.text('PREPARED BY', rightLabelX + 4, y + 6);
+    y += TABLE_HEAD_H;
+    [['Client Name', formData.clientName || '—', 'Prepared by', formData.name || '—'],
+      ['Phone', formData.contactPhone ? String(formData.contactPhone) : '—', 'Email', formData.preparerEmail || '—'],
+      ['Email', formData.email || '—', 'Department', formData.Department || '—'],
+      ['Employer', formData.clientEmployer || '—', 'Role', formData.role || '—'],
+    ].forEach(([l1, v1, l2, v2]) => {
+      addRect(leftLabelX, y, labelW, ROW_H + 1, labelTint, borderLight); addRect(leftValueX, y, valueW, ROW_H + 1, white, borderLight);
+      addRect(rightLabelX, y, labelW, ROW_H + 1, labelTint, borderLight); addRect(rightValueX, y, valueW, ROW_H + 1, white, borderLight);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); setText(primary);
+      doc.text(l1, leftLabelX + 3, y + 5.8); doc.text(l2, rightLabelX + 3, y + 5.8);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); setText(textDark);
+      fitText(v1, leftValueX + 3, y + 5.8, valueW - 5, 9, 'left'); fitText(v2, rightValueX + 3, y + 5.8, valueW - 5, 9, 'left');
+      y += ROW_H + 1;
+    });
+    return y;
+  };
+  const sectionTitle = (text, y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(13); setText(deep); doc.text(text, MARGIN, y); return y + 6; };
+  const sectionIntro = (text, y) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); setText(textMuted); const lines = doc.splitTextToSize(text, CONTENT_W); doc.text(lines, MARGIN, y); return y + lines.length * 4.2 + 4; };
+  // A figure too wide for its column or card is set smaller, so neighbouring columns never run together.
+  const fitText = (text, x, y, maxW, size, align) => {
+    let s = size; doc.setFontSize(s);
+    while (doc.getTextWidth(text) > maxW && s > 5.5) { s -= 0.25; doc.setFontSize(s); }
+    doc.text(text, x, y, { align }); doc.setFontSize(size);
+  };
+  const drawKpiCards = (startY) => {
+    const gap = 6, cardW = (CONTENT_W - gap * 3) / 4, cardH = 28; const loanAmount = parseFloat(formData.loanAmount) || 0;
+    [{ label: 'PRINCIPAL AMOUNT', value: formatWhole(loanAmount), sub: `${formData.loanDuration || 0} monthly instalments` },
+      { label: 'INTEREST RATE', value: `${formData.interestRate || 0}% p.a.`, sub: 'Fixed rate' },
+      { label: 'MONTHLY PAYMENT', value: formatWhole(result.monthlyPayment), sub: 'Due monthly' },
+      { label: 'TOTAL INTEREST', value: formatWhole(result.totalInterest), sub: `Total repayable ${formatWhole(loanAmount + result.totalInterest)}` },
+    ].forEach((c, i) => {
+      const x = MARGIN + i * (cardW + gap); addRect(x, startY, cardW, cardH, cardFill);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); setText(onDarkCaption); doc.text(c.label, x + 4, startY + 7);
+      doc.setFont('helvetica', 'bold'); setText(white); fitText(c.value, x + 4, startY + 16, cardW - 8, 12.5, 'left');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); setText(onDarkCaption); doc.text(doc.splitTextToSize(c.sub, cardW - 8), x + 4, startY + 23);
+    });
+    return startY + cardH;
+  };
+  const drawSecondaryStats = (startY) => {
+    const gap = 8, cardW = (CONTENT_W - gap) / 2, cardH = 18; const salaryPct = result.salaryPercentage || 0;
+    const risk = salaryPct > 30 ? [190, 60, 60] : salaryPct > 20 ? [190, 140, 35] : [55, 145, 90];
+    const riskLabel = salaryPct > 30 ? 'High risk' : salaryPct > 20 ? 'Moderate risk' : 'Low risk';
+    const drawStatCard = (x, label, value, valueColor, note, noteColor) => {
+      addRect(x, startY, cardW, cardH, white, borderLight); addRect(x, startY, 2, cardH, primary);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7); setText(textMuted); doc.text(label, x + 6, startY + 7);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); setText(valueColor); doc.text(value, x + 6, startY + 14.5);
+      const valueWidth = doc.getTextWidth(value);
+      if (note) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); setText(noteColor || textMuted); doc.text(note, x + 6 + valueWidth + 4, startY + 14.5); }
+    };
+    drawStatCard(MARGIN, 'LOAN PAYMENT AS % OF SALARY', `${salaryPct.toFixed(2)}%`, risk, riskLabel, risk);
+    drawStatCard(MARGIN + cardW + gap, 'NET LOAN AMOUNT (AFTER RUNNING LOAN)', formatWhole(result.netLoanAmount), textDark);
+    return startY + cardH;
+  };
+  const SCHED_COLS = [{ label: '#', w: 12, align: 'center' }, { label: 'Due Date', w: 28, align: 'left' }, { label: 'Payment', w: 33, align: 'right' }, { label: 'Principal', w: 33, align: 'right' }, { label: 'Interest', w: 32, align: 'right' }, { label: 'Closing Balance', w: 42, align: 'right' }];
+  const colTextX = (colX, colW, align) => (align === 'right' ? colX + colW - 3 : align === 'center' ? colX + colW / 2 : colX + 3);
+  const drawScheduleTableHeader = (y) => {
+    addRect(MARGIN, y, CONTENT_W, TABLE_HEAD_H, primary);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); setText(white);
+    let x = MARGIN; SCHED_COLS.forEach((col) => { doc.text(col.label, colTextX(x, col.w, col.align), y + 6, { align: col.align }); x += col.w; });
+    return y + TABLE_HEAD_H;
+  };
+  const drawScheduleRow = (y, rowIndex, cells, isAnniversary) => {
+    addRect(MARGIN, y, CONTENT_W, ROW_H, isAnniversary ? anniversaryTint : rowIndex % 2 === 0 ? white : altRowTint);
+    doc.setFont('helvetica', isAnniversary ? 'bold' : 'normal'); doc.setFontSize(8); setText(isAnniversary ? deep : textDark);
+    let x = MARGIN; SCHED_COLS.forEach((col, i) => { fitText(cells[i], colTextX(x, col.w, col.align), y + 5.5, col.w - 4, 8, col.align); x += col.w; });
+    return y + ROW_H;
+  };
+  // Totals: the label on its own line, then each total under its own column.
+  const TOTAL_H = 16;
+  const drawTotalRow = (y, schedule) => {
+    addRect(MARGIN, y, CONTENT_W, TOTAL_H, deep);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); setText(onDarkCaption);
+    doc.text('TOTAL OVER LOAN TERM', MARGIN + 3, y + 5.5);
+    const sum = (k) => schedule.reduce((s, p) => s + p[k], 0);
+    // The principal repaid is the amount borrowed: summing rounded monthly rows would leave a few cents over.
+    const principal = parseFloat(formData.loanAmount) || sum('principal'); const paid = sum('payment');
+    const values = [formatCurrency(paid), formatCurrency(principal), formatCurrency(paid - principal), formatCurrency(0)];
+    doc.setFont('helvetica', 'bold'); setText(white);
+    let x = MARGIN + SCHED_COLS[0].w + SCHED_COLS[1].w;
+    SCHED_COLS.slice(2).forEach((col, i) => { fitText(values[i], x + col.w - 3, y + 12, col.w - 4, 8.5, 'right'); x += col.w; });
+    return y + TOTAL_H;
+  };
+  const drawFooter = (page, totalPages) => {
+    const footerY = pageHeight - 14; doc.setLineWidth(0.3); setDraw(borderLight); doc.line(MARGIN, footerY, pageWidth - MARGIN, footerY);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); setText(textMuted);
+    doc.text(`${formData.institute || 'Financial Institution'} · Generated ${dateStr} · Ref ${reportId}`, pageWidth / 2, footerY + 5, { align: 'center' });
+    doc.text(`Page ${page} of ${totalPages}`, pageWidth / 2, footerY + 9.5, { align: 'center' });
+  };
+
+  drawBankHeader();
+  let y = HEADER_H + 12;
+  y = drawInfoGrid(y) + 8;
+  y = sectionTitle('Loan Summary', y);
+  y = sectionIntro('This report sets out the projected repayment profile for the facility described below. Each instalment is applied first to accrued interest, with the remainder reducing the outstanding principal.', y);
+  y = drawKpiCards(y) + 8;
+  y = drawSecondaryStats(y) + 10;
+  if (y + 30 > CONTENT_BOTTOM) { doc.addPage(); y = 20; }
+  let sy = sectionTitle('Amortization Schedule', y);
+  sy = sectionIntro(`Interest is calculated on the reducing monthly balance at a fixed nominal rate of ${formData.interestRate || 0}% per annum. Rows highlighted mark each anniversary of the facility. The final instalment is adjusted to fully extinguish the balance.`, sy);
+  sy = drawScheduleTableHeader(sy);
+  const schedule = paymentSchedule(parseFloat(formData.loanAmount) || 0, parseFloat(formData.interestRate) || 0, parseInt(formData.loanDuration, 10) || 0, result.monthlyPayment);
+  const now = new Date();
+  schedule.forEach((p, index) => {
+    if (sy + ROW_H > CONTENT_BOTTOM) { doc.addPage(); sy = drawScheduleTableHeader(20); }
+    const due = new Date(now.getFullYear(), now.getMonth() + p.month, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    sy = drawScheduleRow(sy, index, [String(p.month), due, formatCurrency(p.payment), formatCurrency(p.principal), formatCurrency(p.interest), formatCurrency(p.balance)], p.month % 12 === 0);
+  });
+  if (sy + TOTAL_H > CONTENT_BOTTOM) { doc.addPage(); sy = drawScheduleTableHeader(20); }
+  sy = drawTotalRow(sy, schedule) + 10;
+  if (sy + 40 > CONTENT_BOTTOM) { doc.addPage(); sy = 20; }
+  sy = sectionTitle('Important Information', sy);
+  doc.setFontSize(8.5);
+  ['This amortization schedule is based on the loan parameters provided and assumes no missed or early payments.',
+    'Actual payment amounts may vary based on the final approved loan terms and conditions.',
+    'Please consult with your relationship manager for a full breakdown of applicable fees and charges.',
+    'All figures shown are estimates and should be verified against your official loan agreement.',
+  ].forEach((term, i) => {
+    if (sy + 12 > CONTENT_BOTTOM) { doc.addPage(); sy = 20; }
+    doc.setFont('helvetica', 'bold'); setText(primary); doc.text(`${i + 1}.`, MARGIN, sy);
+    doc.setFont('helvetica', 'normal'); setText(textDark);
+    const lines = doc.splitTextToSize(term, CONTENT_W - 8); doc.text(lines, MARGIN + 6, sy); sy += lines.length * 4.4 + 2.5;
+  });
+  sy += 4;
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); setText(textMuted);
+  doc.text(doc.splitTextToSize('This document is a computer-generated estimate for illustrative purposes and does not constitute a formal loan offer or binding agreement.', CONTENT_W), MARGIN, sy);
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) { doc.setPage(p); drawFooter(p, totalPages); }
+  doc.save(formData.clientName ? `Loan_Report_${formData.clientName.replace(/\s+/g, '_')}.pdf` : 'Loan_Amortization_Report.pdf');
+}
+
+/* ---- Forms in a dialog (a sheet from the bottom on phones). Kept in memory until the page is refreshed. ---- */
+const today = () => new Date().toISOString().slice(0, 10);
+const fld = (label, input, hint = '') => `<div class="space-y-2"><label class="text-sm font-medium">${label}</label>${input}${hint ? `<p class="text-xs text-muted-foreground">${hint}</p>` : ''}</div>`;
+const inp = (name, { type = 'text', value = '', ph = '', attrs = '' } = {}) => `<input name="${name}" type="${type}" value="${esc(value)}" placeholder="${esc(ph)}" ${attrs} class="${inputCls}">`;
+const sel = (name, options, value, attrs = '') => `<select name="${name}" ${attrs} class="${inputCls}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const area = (name, value = '', ph = '') => `<textarea name="${name}" rows="4" placeholder="${esc(ph)}" class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring">${esc(value)}</textarea>`;
+const staffNames = () => STAFF[org().id].map((s) => s[0]);
+
+const MODALS = {
+  'add-deal': (m) => {
+    const o = org(); const d = o.dash; 
+    const v = (k, dflt) => (m.draft && m.draft[k] !== undefined ? m.draft[k] : dflt);
+    const productId = v('product', (o.products.find((p) => LOAN_TERMS[p.id]) || o.products[0]).id);
+    const loan = !!LOAN_TERMS[productId]; const t = LOAN_TERMS[productId] || {};
+    const contact = v('contact', m.contact || 'new');
+    const productOptions = [...o.products.filter((p) => LOAN_TERMS[p.id]).map((p) => [p.id, `${p.name} (loan)`]), ...o.products.filter((p) => !LOAN_TERMS[p.id]).map((p) => [p.id, `${p.name} (account)`])];
+    return {
+      title: 'Add Deal', desc: 'A new loan or account for a client.', submit: 'Create deal',
+      body: `
+        ${fld('Client', sel('contact', [['new', '+ New client'], ...d.contacts.map((c) => [c.id, c.name])], contact, 'data-change="modal-redraw"'))}
+        ${contact === 'new' ? `<div class="grid gap-4 sm:grid-cols-2 rounded-md border border-dashed p-3">
+          <div class="sm:col-span-2">${fld('Client name', inp('name', { value: v('name', ''), ph: 'e.g. Sarah Nakato' }))}</div>
+          ${fld('Phone', inp('phone', { type: 'tel', value: v('phone', ''), ph: '0700 000 000' }))}
+          ${fld('Email <span class="font-normal text-muted-foreground">(optional)</span>', inp('email', { type: 'email', value: v('email', ''), ph: 'name@example.com' }))}</div>` : ''}
+        ${fld('Product', sel('product', productOptions, productId, 'data-change="modal-product"'))}
+        ${fld(loan ? 'Loan amount (UGX)' : 'Opening deposit (UGX)', inp('amount', { type: 'number', value: v('amount', loan ? t.amount : 100000), attrs: 'inputmode="numeric" min="0"' }))}
+        ${loan ? `<div class="grid grid-cols-2 gap-3">
+          ${fld('Duration (months)', inp('months', { type: 'number', value: v('months', t.months), attrs: 'inputmode="numeric" min="1"' }))}
+          ${fld('Interest (% a year)', inp('rate', { type: 'number', value: v('rate', t.rate), attrs: 'inputmode="decimal" min="0" step="0.1"' }))}</div>` : ''}
+        <div class="grid grid-cols-2 gap-3">
+          ${fld('Stage', sel('stage', STAGES.map((s) => [s, STAGE_LABEL[s]]), v('stage', 'discovery')))}
+          ${fld('Assigned to', sel('assigned', staffNames().slice(1).map((n) => [n, n]), v('assigned', staffNames()[1])))}</div>`,
+      save: (f) => {
+        const p = o.products.find((x) => x.id === f.product); const isLoan = !!LOAN_TERMS[p.id];
+        const amount = Number(f.amount);
+        if (f.contact === 'new' && !String(f.name || '').trim()) return 'Enter the client\'s name.';
+        if (!(amount > 0)) return 'Enter an amount above zero.';
+        if (isLoan && !(Number(f.months) >= 1)) return 'Enter a duration of at least 1 month.';
+        let c = d.contacts.find((x) => x.id === f.contact);
+        if (!c) {
+          c = { id: `${o.id}-c${Date.now()}`, name: f.name.trim(), company: 'Walk-in client', email: f.email.trim() || '—', phone: f.phone.trim() || '—', lastContact: today(), status: 'lead' };
+          d.contacts.unshift(c);
+        }
+        const deal = {
+          id: `${o.id}-d${Date.now()}`, contactId: c.id, client: c.name, product: p.name, productId: p.id,
+          type: isLoan ? 'asset' : 'liability', stage: f.stage,
+          loanAmount: isLoan ? amount : null, liabilityAmount: isLoan ? null : amount,
+          duration: isLoan ? Math.round(Number(f.months)) : null, rate: isLoan ? Number(f.rate) || 0 : null,
+          assignedTo: f.assigned, created: today(), pool: false,
+          notes: [{ text: 'Deal created in the dashboard.', by: userName(), at: today() }],
+        };
+        d.deals.unshift(deal);
+        d.notifications.unshift({ title: 'Deal created', body: `${c.name}: ${p.name}, ${STAGE_LABEL[deal.stage]}.`, when: 'Just now', unread: true });
+        toast(`Deal created for ${c.name}.`);
+        return { go: `#/dashboard/deals/${deal.id}` };
+      },
+    };
+  },
+  'phone-match': (m) => {
+    const c = org().dash.contacts.find((k) => k.id === m.id);
+    return {
+      title: 'Existing client found', desc: 'A client with this phone number already exists. Use their record instead of entering it again?', submit: 'Use this client',
+      body: `<div class="text-sm space-y-1 border rounded-lg p-3 break-words"><div><strong>Name:</strong> ${esc(c.name)}</div><div><strong>Phone:</strong> ${esc(c.phone.replace(/\s/g, ''))}</div>${c.email && c.email !== '—' ? `<div><strong>Email:</strong> ${esc(c.email)}</div>` : ''}${c.company ? `<div><strong>Employer:</strong> ${esc(c.company)}</div>` : ''}</div>`,
+      save: () => { fillClient(c); },
+    };
+  },
+  'change-stage': (m) => {
+    const x = org().dash.deals.find((d) => d.id === m.id);
+    return {
+      title: 'Change stage', desc: `${esc(x.client)}: ${esc(x.product)}`, submit: 'Save stage',
+      body: fld('Stage', sel('stage', STAGES.map((s) => [s, STAGE_LABEL[s]]), x.stage)),
+      save: (f) => {
+        if (f.stage !== x.stage) {
+          x.notes.push({ text: `Stage changed from ${STAGE_LABEL[x.stage]} to ${STAGE_LABEL[f.stage]}.`, by: userName(), at: today() });
+          x.stage = f.stage;
+        }
+        toast(`Stage set to ${STAGE_LABEL[x.stage]}.`);
+      },
+    };
+  },
+  'add-note': (m) => {
+    const x = org().dash.deals.find((d) => d.id === m.id);
+    return {
+      title: 'Add note', desc: `${esc(x.client)}: ${esc(x.product)}`, submit: 'Add note',
+      body: fld('Note', area('text', '', 'e.g. Called the client; documents expected on Friday.')),
+      save: (f) => {
+        if (!f.text.trim()) return 'Write the note first.';
+        x.notes.push({ text: f.text.trim(), by: userName(), at: today() });
+        toast('Note added.');
+      },
+    };
+  },
+  'add-product': (m) => {
+    const o = org(); const v = (k, dflt) => (m.draft && m.draft[k] !== undefined ? m.draft[k] : dflt);
+    const type = v('type', 'loan');
+    return {
+      title: 'Add Product', desc: 'It is added to this list, the calculator and your storefront.', submit: 'Add product',
+      body: `
+        ${fld('Name', inp('name', { value: v('name', ''), ph: 'e.g. Boda Boda Loan' }))}
+        <div class="grid grid-cols-2 gap-3">
+          ${fld('Type', sel('type', [['loan', 'Loan'], ['account', 'Account']], type, 'data-change="modal-redraw"'))}
+          ${fld('Category', sel('category', o.categories.map((c) => [c.id, c.label]), v('category', o.categories[0].id)))}</div>
+        ${type === 'loan' ? `<div class="grid grid-cols-2 gap-3">
+          ${fld('Interest (% a year)', inp('rate', { type: 'number', value: v('rate', 18), attrs: 'inputmode="decimal" min="0" step="0.1"' }))}
+          ${fld('Longest term (months)', inp('maxMonths', { type: 'number', value: v('maxMonths', 24), attrs: 'inputmode="numeric" min="1"' }))}</div>` : ''}
+        ${fld('Description', area('description', v('description', ''), 'One line on what it is for.'))}
+        ${fld('Assigned to', sel('assigned', staffNames().slice(1).map((n) => [n, n]), v('assigned', staffNames()[1])))}`,
+      save: (f) => {
+        if (!f.name.trim()) return 'Give the product a name.';
+        const id = `${f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+        const cat = o.categories.find((c) => c.id === f.category);
+        const loan = f.type === 'loan'; const maxMonths = Math.max(1, Math.round(Number(f.maxMonths) || 24));
+        if (loan) cat.asset = true;
+        if (loan) LOAN_TERMS[id] = { rate: Number(f.rate) || 18, amount: 5000000, months: Math.min(12, maxMonths), maxMonths };
+        o.products.push({ id, cat: cat.id, goals: [], name: f.name.trim(), why: f.description.trim() || f.name.trim(),
+          facts: loan ? [`${Number(f.rate) || 18}% a year`, `Up to ${maxMonths} months`] : [], features: [], benefits: [], reqs: [], tag: 'New' });
+        o.dash.products.unshift({ id, name: f.name.trim(), description: f.description.trim() || '—', category: cat.label, departments: [o.dash.departments[loan ? 1 : 0][0]], assigned: f.assigned, active: true });
+        toast(`${f.name.trim()} added.`);
+      },
+    };
+  },
+  'add-category': () => ({
+    title: 'Add Category', submit: 'Add category',
+    body: `${fld('Name', inp('name', { ph: 'e.g. Insurance' }))}${fld('Description', inp('description', { ph: 'What goes in it' }))}${fld('Value %', inp('value', { type: 'number', value: 5, attrs: 'inputmode="decimal" min="0"' }))}`,
+    save: (f) => {
+      if (!f.name.trim()) return 'Give the category a name.';
+      const o = org(); o.categories.push({ id: `cat-${Date.now().toString(36)}`, label: f.name.trim() });
+      o.dash.categories.unshift({ name: f.name.trim(), description: f.description.trim() || '—', value: Number(f.value) || 0, created: today() });
+      toast(`${f.name.trim()} added.`);
+    },
+  }),
+  'create-department': () => ({
+    title: 'Create Department', submit: 'Create department',
+    body: `${fld('Name', inp('name', { ph: 'e.g. Microfinance' }))}${fld('Description', inp('description', { ph: 'What it looks after' }))}
+      <div class="grid grid-cols-2 gap-3">${fld('Department code', inp('code', { ph: 'e.g. MF01' }))}${fld('Type', sel('type', [['Asset', 'Asset'], ['Liability', 'Liability']], 'Asset'))}</div>`,
+    save: (f) => {
+      if (!f.name.trim()) return 'Give the department a name.';
+      org().dash.departments.push([f.name.trim(), f.description.trim() || '—', f.code.trim().toUpperCase() || '—', f.type, today()]);
+      toast(`${f.name.trim()} created.`);
+    },
+  }),
+  'create-region': () => ({
+    title: 'Create Region', submit: 'Create region',
+    body: `${fld('Name', inp('name', { ph: 'e.g. West Nile' }))}${fld('Description', inp('description', { ph: 'Branches in it' }))}`,
+    save: (f) => {
+      if (!f.name.trim()) return 'Give the region a name.';
+      org().dash.regions.push([f.name.trim(), f.description.trim() || '—', true, today()]);
+      toast(`${f.name.trim()} created.`);
+    },
+  }),
+  'create-role': () => ({
+    title: 'Create Role', submit: 'Create role',
+    body: `${fld('Name', inp('name', { ph: 'e.g. Teller' }))}${fld('Description', inp('description', { ph: 'What this role does' }))}${fld('Permissions', inp('perms', { type: 'number', value: 6, attrs: 'inputmode="numeric" min="0"' }))}`,
+    save: (f) => {
+      if (!f.name.trim()) return 'Give the role a name.';
+      org().dash.roles.push([f.name.trim(), f.description.trim() || '—', Number(f.perms) || 0, today()]);
+      toast(`${f.name.trim()} created.`);
+    },
+  }),
+  'invite-member': () => {
+    const d = org().dash;
+    return {
+      title: 'Invite Member', desc: 'They get an email to join (in this demo, nothing is sent).', submit: 'Send invite',
+      body: `${fld('Full name', inp('name', { ph: 'e.g. Ruth Nabirye' }))}${fld('Email', inp('email', { type: 'email', ph: 'name@bank.example' }))}
+        <div class="grid grid-cols-2 gap-3">${fld('Department', sel('dept', d.departments.map((x) => [x[0], x[0]]), d.departments[0][0]))}${fld('Role', sel('role', d.roles.map((x) => [x[0], x[0]]), d.roles[2][0]))}</div>`,
+      save: (f) => {
+        if (!f.name.trim()) return 'Enter their name.';
+        if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return 'Enter a valid email address.';
+        d.team.push({ name: f.name.trim(), role: f.role, dept: f.dept, email: f.email.trim(), status: 'invited', staff: `${org().code}-${100 + d.team.length + 1}`, joined: today() });
+        toast(`Invite sent to ${f.email.trim()}.`);
+      },
+    };
+  },
+};
+
+function modalHtml() {
+  const m = state.modal; if (!m || !MODALS[m.kind]) return '';
+  const { title, desc, body, submit } = MODALS[m.kind](m);
+  return `<div class="fixed inset-0 z-[70]">
+    <div class="absolute inset-0 bg-black/60" data-action="close-modal"></div>
+    <div role="dialog" aria-modal="true" aria-label="${esc(title)}" class="absolute inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-xl border bg-background p-5 shadow-lg sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:p-6">
+      <div class="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted sm:hidden"></div>
+      <div class="flex items-start justify-between gap-4">
+        <div><h2 class="text-lg font-semibold">${title}</h2>${desc ? `<p class="text-sm text-muted-foreground mt-1">${desc}</p>` : ''}</div>
+        <button type="button" data-action="close-modal" class="h-8 w-8 shrink-0 grid place-items-center rounded-md hover:bg-accent" aria-label="Close">${li('x')}</button>
+      </div>
+      <form data-submit="modal" class="mt-5 space-y-4" novalidate>
+        ${body}
+        <p id="modal-error" class="text-sm font-medium text-red-600" role="alert" hidden></p>
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+          <button type="button" data-action="close-modal" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 border border-input bg-background hover:bg-accent">Cancel</button>
+          <button type="submit" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90">${submit}</button>
+        </div>
+        <p class="text-center text-xs text-muted-foreground">Demo: kept until you refresh the page.</p>
+      </form>
+    </div>
+  </div>`;
+}
+function showModal(focus = true) {
+  const root = $('#modal-root'); if (!root) return;
+  root.innerHTML = modalHtml();
+  const open = !!state.modal;
+  document.body.classList.toggle('has-overlay', open);
+  document.body.style.overflow = open ? 'hidden' : '';
+  if (open && focus && window.matchMedia('(min-width: 640px)').matches) root.querySelector('input, select, textarea')?.focus();
+}
+function closeModal() { state.modal = null; showModal(); }
+function readModalDraft() { const form = $('#modal-root form'); if (form && state.modal) state.modal.draft = Object.fromEntries(new FormData(form)); }
+
+function exportContactsCsv() {
+  const rows = [['Name', 'Email', 'Company', 'Phone', 'Last contact'], ...org().dash.contacts.map((c) => [c.name, c.email, c.company, c.phone, c.lastContact])];
+  const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `${org().code.toLowerCase()}-contacts.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Contacts exported.');
 }
 
 /* ---- Manage ---- */
 function pageDepartments() {
   const d = org().dash;
-  return `<div class="space-y-6">${pageTitle('Departments', 'How your bank is organised.', btn('Create Department', { icon: 'plus' }))}
-    ${card(cardHead('Departments') + `<div class="px-6 pb-6">${table(['Name', 'Description', 'Department Code', 'Type', 'Created', 'Actions'], d.departments.map(([n, desc, code, type], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), code, badge(type, type === 'Asset' ? 'bg-indigo-100 text-indigo-800 border-transparent dark:bg-indigo-900 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-800 border-transparent dark:bg-emerald-900 dark:text-emerald-300'), fmtDate(`2025-0${i + 3}-1${i}`), rowActions()])))}</div>`)}</div>`;
+  return `<div class="space-y-6">${pageTitle('Departments', 'How your bank is organised.', btn('Create Department', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="create-department"' }))}
+    ${card(cardHead('Departments') + `<div class="px-4 sm:px-6 pb-6">${table(['Name', 'Description', 'Department Code', 'Type', 'Created', 'Actions'], d.departments.map(([n, desc, code, type, at], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), code, badge(type, type === 'Asset' ? 'bg-indigo-100 text-indigo-800 border-transparent dark:bg-indigo-900 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-800 border-transparent dark:bg-emerald-900 dark:text-emerald-300'), `<span class="whitespace-nowrap">${fmtDate(at || `2025-0${i + 3}-1${i}`)}</span>`, rowActions()])))}</div>`)}</div>`;
 }
 function pageTeams() {
   const d = org().dash;
-  return `<div class="space-y-6">${pageTitle('Teams', 'Everyone with access to this dashboard.', `<div class="flex gap-2">${btn('Invite link', { variant: 'outline' })}${btn('Invite Member', { icon: 'userplus' })}</div>`)}
-    ${card(cardHead('Team members', `${d.team.length} people`) + `<div class="px-6 pb-6">${table(['Team Member', 'Department', 'Role', 'Status', 'Staff', 'Joined', 'Actions'], d.team.map((t) => tr([`<div class="flex items-center gap-3"><span class="h-8 w-8 rounded-full bg-muted grid place-items-center text-xs font-medium">${initials(t.name)}</span><div><div class="font-medium">${esc(t.name)}</div><div class="text-xs text-muted-foreground">${esc(t.email)}</div></div></div>`, esc(t.dept), esc(t.role), t.status === 'active' ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Invited', 'bg-amber-100 text-amber-800 border-transparent dark:bg-amber-900 dark:text-amber-300'), t.staff, fmtDate(t.joined), rowActions()])))}</div>`)}</div>`;
+  return `<div class="space-y-6">${pageTitle('Teams', 'Everyone with access to this dashboard.', `${btn('Invite link', { variant: 'outline' })}${btn('Invite Member', { icon: 'userplus', action: 'open-modal', attrs: 'data-modal="invite-member"' })}`)}
+    ${card(cardHead('Team members', `${d.team.length} people`) + `<div class="px-4 sm:px-6 pb-6">${table(['Team Member', 'Department', 'Role', 'Status', 'Staff', 'Joined', 'Actions'], d.team.map((t) => tr([`<div class="flex items-center gap-3"><span class="h-8 w-8 rounded-full bg-muted grid place-items-center text-xs font-medium">${initials(t.name)}</span><div><div class="font-medium">${esc(t.name)}</div><div class="text-xs text-muted-foreground">${esc(t.email)}</div></div></div>`, esc(t.dept), esc(t.role), t.status === 'active' ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Invited', 'bg-amber-100 text-amber-800 border-transparent dark:bg-amber-900 dark:text-amber-300'), t.staff, fmtDate(t.joined), rowActions()])))}</div>`)}</div>`;
 }
 function pageRegions() {
   const d = org().dash;
-  return `<div class="space-y-6">${pageTitle('Regions', 'Groups of branches and their departments.', btn('Create Region', { icon: 'plus' }))}
-    ${card(cardHead('Regions') + `<div class="px-6 pb-6">${table(['Name', 'Description', 'Status', 'Created', 'Actions'], d.regions.map(([n, desc, on], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), on ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Inactive', 'bg-muted text-muted-foreground border-transparent'), fmtDate(`2025-0${i + 4}-0${i + 2}`), rowActions()])))}</div>`)}</div>`;
+  return `<div class="space-y-6">${pageTitle('Regions', 'Groups of branches and their departments.', btn('Create Region', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="create-region"' }))}
+    ${card(cardHead('Regions') + `<div class="px-4 sm:px-6 pb-6">${table(['Name', 'Description', 'Status', 'Created', 'Actions'], d.regions.map(([n, desc, on, at], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), on ? badge('Active', 'bg-green-100 text-green-800 border-transparent dark:bg-green-900 dark:text-green-300') : badge('Inactive', 'bg-muted text-muted-foreground border-transparent'), `<span class="whitespace-nowrap">${fmtDate(at || `2025-0${i + 4}-0${i + 2}`)}</span>`, rowActions()])))}</div>`)}</div>`;
 }
 function pageRoles() {
   const d = org().dash;
-  return `<div class="space-y-6">${pageTitle('Roles & Permissions', 'What each role can see and do.', btn('Create Role', { icon: 'plus' }))}
-    ${card(cardHead('Roles') + `<div class="px-6 pb-6">${table(['Name', 'Description', 'Permissions', 'Created', 'Actions'], d.roles.map(([n, desc, p], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), badge(`${p} permissions`, 'bg-secondary text-secondary-foreground border-transparent'), fmtDate(`2025-0${i + 3}-2${i}`), rowActions()])))}</div>`)}</div>`;
+  return `<div class="space-y-6">${pageTitle('Roles & Permissions', 'What each role can see and do.', btn('Create Role', { icon: 'plus', action: 'open-modal', attrs: 'data-modal="create-role"' }))}
+    ${card(cardHead('Roles') + `<div class="px-4 sm:px-6 pb-6">${table(['Name', 'Description', 'Permissions', 'Created', 'Actions'], d.roles.map(([n, desc, p, at], i) => tr([`<span class="font-medium">${esc(n)}</span>`, esc(desc), badge(`${p} permissions`, 'bg-secondary text-secondary-foreground border-transparent'), `<span class="whitespace-nowrap">${fmtDate(at || `2025-0${i + 3}-2${i}`)}</span>`, rowActions()])))}</div>`)}</div>`;
 }
 function pageCompany() {
   const o = org();
@@ -1233,15 +1936,15 @@ function pageCompany() {
   const link = (label, href, text, icon) => `<div class="space-y-1"><p class="text-sm text-muted-foreground">${label}</p><a href="${href}" class="font-medium flex items-center gap-2 text-blue-600 hover:underline">${li(icon)}${esc(text)}</a></div>`;
   return `<div class="space-y-6">
     ${pageTitle('Company', 'Your bank\'s details, colour and contacts.', btn('Edit Company', { icon: 'pencil' }))}
-    ${card(`<div class="p-6 pb-4"><h3 class="text-2xl font-semibold flex items-center gap-2">${li('building', 'h-5 w-5')}${esc(o.name)}</h3><p class="text-sm text-muted-foreground mt-1.5">Organization details and settings</p></div>
-      <div class="px-6 pb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+    ${card(`<div class="p-4 sm:p-6 pb-4"><h3 class="text-xl sm:text-2xl font-semibold flex items-center gap-2">${li('building', 'h-5 w-5')}${esc(o.name)}</h3><p class="text-sm text-muted-foreground mt-1.5">Organization details and settings</p></div>
+      <div class="px-4 sm:px-6 pb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
         ${f('Institute Code', o.code, 'hash')}${f('Industry', esc(o.industry))}
         <div class="space-y-1"><p class="text-sm text-muted-foreground">Theme Colour</p><div class="flex items-center gap-2"><span class="h-5 w-5 rounded-full border" style="background:${o.color}"></span><span class="font-medium">${o.color}</span></div></div>
         <div class="space-y-1"><p class="text-sm text-muted-foreground">Status</p><div class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-green-500"></span><span class="font-medium">Active</span></div></div>
         ${f('Created', fmtDate(o.created), 'calendar')}${link('Website', o.website, o.website, 'globe')}
       </div>`)}
-    ${card(`<div class="p-6 pb-4"><h3 class="text-2xl font-semibold flex items-center gap-2">${li('pin', 'h-5 w-5')}Contact Information</h3><p class="text-sm text-muted-foreground mt-1.5">Organization contact details and location</p></div>
-      <div class="px-6 pb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+    ${card(`<div class="p-4 sm:p-6 pb-4"><h3 class="text-xl sm:text-2xl font-semibold flex items-center gap-2">${li('pin', 'h-5 w-5')}Contact Information</h3><p class="text-sm text-muted-foreground mt-1.5">Organization contact details and location</p></div>
+      <div class="px-4 sm:px-6 pb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
         ${link('Email', 'mailto:' + o.email, o.email, 'mail')}${link('Phone', 'tel:' + o.phone.replace(/\s/g, ''), o.phone, 'phone')}
         ${f('Country', o.country)}${f('City', o.city)}<div class="md:col-span-2">${f('Address', o.street)}</div>${f('Postal Code', o.postal)}
       </div>`)}
@@ -1252,13 +1955,34 @@ function pageNotifications() {
   return `<div class="space-y-6">${pageTitle('Notifications', 'Applications, deal changes and the shared pool.')}
     <div class="space-y-3">${n.map((x) => card(`<div class="p-4 flex gap-4 ${x.unread ? 'border-l-4 border-primary rounded-l-lg' : ''}"><div class="h-10 w-10 rounded-full bg-primary/10 grid place-items-center">${li('bell', 'h-5 w-5 text-primary')}</div><div class="flex-1"><p class="font-medium">${esc(x.title)}</p><p class="text-sm text-muted-foreground">${esc(x.body)}</p></div><span class="text-xs text-muted-foreground whitespace-nowrap">${x.when}</span></div>`)).join('')}</div></div>`;
 }
+function pageSettings() {
+  const o = org(); const color = o.color.toUpperCase();
+  return `<div class="space-y-6 max-w-3xl">${pageTitle('Bank Settings', 'Your bank\'s name and colour. Changes show straight away in the dashboard, the client site and PDF reports.')}
+    ${card(`<form data-submit="bank-settings" class="p-4 sm:p-6 space-y-5" novalidate>
+      <div class="space-y-2"><label for="settings-name" class="text-sm font-medium">Bank name</label>
+        <input id="settings-name" name="name" type="text" maxlength="50" autocomplete="organization" data-input="bank-name" data-scope="settings" value="${esc(o.name)}" class="${inputCls}">
+        <p class="text-xs text-muted-foreground">Client site address: <a class="text-primary hover:underline" href="#/site/b/${o.code}">/b/${o.code}</a>. It follows the name.</p></div>
+      ${colorPicker('settings', color, o.name)}
+      <p class="text-xs text-muted-foreground">Contacts, deals and products you have added are kept.</p>
+      <p id="settings-error" class="text-sm font-medium text-red-600" role="alert" hidden></p>
+      <div class="flex flex-wrap gap-2"><button type="submit" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90">Save changes</button>
+        <a href="#/dashboard/settings" data-action="settings-undo" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 border border-input bg-background hover:bg-accent">Undo changes</a></div>
+    </form>`)}
+  </div>`;
+}
 function pageProfile() {
   const u = org().user;
-  const f = (label, value) => `<div class="space-y-2"><label class="text-sm font-medium">${label}</label><input class="${inputCls}" value="${esc(value)}"></div>`;
-  return `<div class="space-y-6 max-w-3xl">${pageTitle('Profile', 'Your own details.')}
-    ${card(`<div class="p-6 flex items-center gap-4 border-b"><div class="h-16 w-16 rounded-full bg-primary/10 text-primary grid place-items-center text-xl font-semibold">${initials(u.first + ' ' + u.last)}</div><div><p class="text-lg font-semibold">${esc(u.first)} ${esc(u.last)}</p><p class="text-sm text-muted-foreground">${esc(u.role)} · ${esc(org().name)}</p></div></div>
-      <div class="p-6 grid gap-4 sm:grid-cols-2">${f('First name', u.first)}${f('Last name', u.last)}${f('Email', u.email)}${f('Phone', org().phone)}</div>
-      <div class="px-6 pb-6 flex gap-2">${btn('Save changes')}${btn('Update password', { variant: 'outline' })}</div>`)}</div>`;
+  return `<div class="space-y-6 max-w-3xl">${pageTitle('Profile', 'Your own details. They appear in the dashboard and on the PDF reports you download.')}
+    ${card(`<div class="p-6 flex items-center gap-4 border-b"><div class="h-16 w-16 shrink-0 rounded-full bg-primary/10 text-primary grid place-items-center text-xl font-semibold">${initials(u.name)}</div><div class="min-w-0"><p class="text-lg font-semibold break-words">${esc(u.name)}</p><p class="text-sm text-muted-foreground">${esc(u.role)} · ${esc(org().name)}</p></div></div>
+      <form data-submit="profile" class="p-4 sm:p-6 grid gap-4 sm:grid-cols-2" novalidate>
+        <div class="space-y-2 sm:col-span-2"><label class="text-sm font-medium" for="pname">Full name</label><input id="pname" name="name" autocomplete="name" class="${inputCls}" value="${esc(u.name)}"></div>
+        <div class="space-y-2"><label class="text-sm font-medium" for="pemail">Company email</label><input id="pemail" name="email" type="email" autocomplete="email" class="${inputCls}" value="${esc(u.email)}"></div>
+        <div class="space-y-2"><label class="text-sm font-medium" for="prole">Role</label><select id="prole" name="role" class="${inputCls}">${ROLES.map(([r]) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div class="space-y-2"><p class="text-sm font-medium">Department</p><p class="h-10 flex items-center text-sm text-muted-foreground">${esc(u.department)}</p></div>
+        <p id="profile-error" class="sm:col-span-2 text-sm font-medium text-red-600" role="alert" hidden></p>
+        <div class="sm:col-span-2 flex flex-wrap gap-2"><button type="submit" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90">Save changes</button>
+          <button type="button" data-action="logout" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 border border-input bg-background hover:bg-accent">Log out</button></div>
+      </form>`)}</div>`;
 }
 function pageTutorials() {
   const t = [['Getting around', 'The sidebar, the header and switching banks.', 3], ['Your first deal', 'Add a contact, open a deal and move it on.', 5], ['Your storefront', 'Publish products and share your page.', 4], ['Amortization', 'Work out a schedule and send it as a PDF.', 3]];
@@ -1268,17 +1992,42 @@ function pageTutorials() {
 
 /* ---- Login ---- */
 function loginPage() {
-  return `<div class="dash"><div class="flex min-h-screen flex-col items-center justify-center px-4 sm:px-6">
+  return `<div class="dash"><div class="flex min-h-screen flex-col items-center justify-center px-4 py-10 sm:px-6">
     <div class="w-full max-w-md space-y-6 rounded-xl border bg-card p-6 shadow-lg">
-      <div class="text-center"><a href="#/login" class="text-3xl font-bold text-primary">Rafa</a><h2 class="text-2xl font-semibold tracking-tight mt-4">Sign in</h2><p class="text-sm text-muted-foreground mt-1">to your bank's dashboard</p></div>
-      <form data-submit="login" class="space-y-4">
-        <div class="space-y-2"><label class="text-sm font-medium" for="lemail">Email</label><input id="lemail" class="${inputCls}" value="${esc(org().user.email)}"></div>
-        <div class="space-y-2"><label class="text-sm font-medium" for="lpass">Password</label><input id="lpass" type="password" class="${inputCls}" value="demo"></div>
-        <button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 bg-primary text-primary-foreground hover:bg-primary/90">Sign in</button>
-        <p class="text-center text-sm text-muted-foreground">Any details work: this is a demo.</p>
+      <div class="text-center"><a href="#/login" class="text-3xl font-bold text-[#0A1F5C] dark:text-blue-200">Rafa System</a><h2 class="text-2xl font-semibold tracking-tight mt-4">Sign in</h2><p class="text-sm text-muted-foreground mt-1">to the bank platform demo</p></div>
+      <form data-submit="login" class="space-y-4" novalidate>
+        <div class="space-y-2"><label class="text-sm font-medium" for="lname">Full name</label><input id="lname" name="name" autocomplete="name" placeholder="e.g. Sarah Nakato" class="${inputCls}"></div>
+        <div class="space-y-2"><label class="text-sm font-medium" for="lemail">Company email</label><input id="lemail" name="email" type="email" autocomplete="email" placeholder="you@yourbank.com" class="${inputCls}">
+          <p class="text-xs text-muted-foreground">Use your work email. Gmail and Yahoo addresses aren't accepted.</p></div>
+        <div class="space-y-2"><label class="text-sm font-medium" for="lrole">Your role</label>
+          <select id="lrole" name="role" data-change="login-role" class="${inputCls}">${ROLES.map(([r], i) => `<option value="${r}" ${i === 1 ? 'selected' : ''}>${r}</option>`).join('')}</select>
+          <p id="lrole-hint" class="text-xs text-muted-foreground">${ROLES[1][1]}.</p></div>
+        <div class="space-y-2"><label class="text-sm font-medium" for="lpass">Password</label><div class="relative"><input id="lpass" name="password" type="password" autocomplete="current-password" class="${inputCls} pr-11">
+            <button type="button" data-action="toggle-password" data-target="lpass" aria-label="Show password" aria-pressed="false" class="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-9 grid place-items-center rounded-md text-muted-foreground hover:text-foreground hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">${li('eye')}</button></div>
+          <p class="text-xs text-muted-foreground">This is a demo: the password is <span class="font-mono font-semibold text-foreground">12345</span></p></div>
+        <p id="login-error" class="text-sm font-medium text-red-600" role="alert" hidden></p>
+        <button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 text-white bg-[#0A1F5C] hover:bg-[#0A1F5C]/90">Sign in</button>
       </form>
-      <div class="text-center text-sm"><a href="#/login" data-action="toast" data-msg="${NOT_SAVED}" class="text-primary hover:underline">Forgot password?</a></div>
+      <p class="text-center text-xs text-muted-foreground">No sign-up needed. Your name, email and role stay in this browser until you log out.</p>
     </div></div></div>`;
+}
+/* Check the sign-in or profile form; returns a problem to show, or the person's details. */
+function readPerson(form, withPassword) {
+  const f = Object.fromEntries(new FormData(form));
+  const name = String(f.name || '').trim().replace(/\s+/g, ' '); const email = String(f.email || '').trim().toLowerCase();
+  if (name.length < 2) return 'Enter your full name.';
+  if (!USER_NAME_OK.test(name)) return 'Use letters, spaces and . \' - only in your name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
+  if (PERSONAL_EMAIL.test(email)) return 'Please use your company email, not Gmail or Yahoo.';
+  if (!ROLES.some((r) => r[0] === f.role)) return 'Choose your role.';
+  if (withPassword && f.password !== DEMO_PASSWORD) return 'Wrong password. In this demo it is 12345.';
+  return { name, email, role: f.role };
+}
+/* Save who is signed in and rebuild the bank's demo data around them. */
+function setUser(person) {
+  if (person) localStorage.setItem(USER_KEY, JSON.stringify(person)); else localStorage.removeItem(USER_KEY);
+  const b = BANKS[0]; b.user = bankUser(b.website.replace('https://', '')); b.dash = buildDashData(b, 17);
+  state.modal = null; resetAmort();
 }
 
 /* =========================================================================
@@ -1323,12 +2072,12 @@ function siteDirectory() {
   const popular = [...new Map(BANKS.flatMap((b) => b.goals.filter((g) => g.id !== 'all')).map((g) => [g.label.toLowerCase(), g.label])).values()].slice(0, 6);
   return `<div class="site">
     <header class="site-header"><div class="s-container site-header-inner">
-      <a href="#/site" class="brand-lockup" aria-label="Rafa, home">${RAFA_MARK(36)}<span class="min-w-0"><span class="brand-lockup-name" style="font-size:1.25rem;letter-spacing:-.02em">Rafa</span><span class="brand-lockup-tag truncate-1">Find a bank product</span></span></a>
+      <a href="#/site" class="brand-lockup" aria-label="Rafa System, home">${RAFA_MARK(36)}<span class="min-w-0"><span class="brand-lockup-name" style="font-size:1.25rem;letter-spacing:-.02em;color:#0A1F5C">Rafa System</span><span class="brand-lockup-tag truncate-1">Find a bank product</span></span></a>
       <nav aria-label="Site" class="site-nav"><span class="meta figures d-none d-lg-inline">${count(BANKS.length, 'bank')} &middot; ${count(productCount, 'product')}</span><a href="#/site" data-action="scroll" data-target="products" class="d-none d-md-inline">Products</a></nav>
     </div></header>
     <section class="dir-hero"><div class="s-container"><div class="dir-hero-inner">
       <h1 class="page-title enter" ${step(0)}>Find the right account or loan</h1>
-      <p class="lede enter" ${step(1)}>Search savings, loans, mortgages and more from ${BANKS.length} banks, all in one place.</p>
+      <p class="lede enter" ${step(1)}>Search savings, loans, mortgages and more from ${BANKS.length === 1 ? esc(BANKS[0].name) : `${BANKS.length} banks`}, all in one place.</p>
       <div class="enter" ${step(2)}>${searchBox('dir-search-input', state.dirQuery, 'Search products or banks', 'Search every bank\'s products', true)}</div>
       <p class="suggestions enter" ${step(3)}>Popular: ${popular.map((p) => `<button type="button" class="suggestion" data-action="suggest" data-value="${esc(p)}">${esc(p)}</button>`).join('<span aria-hidden="true"> &middot; </span>')}</p>
     </div></div></section>
@@ -1372,8 +2121,8 @@ function siteBankPage(bank) {
   const hasWhy = bank.why.reasons.length > 0;
   return `<div class="site storefront" style="${brandStyle(bank.color)}">
     <div id="site-body">
-      <nav class="platform-bar" aria-label="Rafa"><div class="s-container platform-bar-inner">
-        <a href="#/site" class="platform-back">${si('back', 16)}All banks</a><a href="#/site" class="platform-home" aria-label="Rafa home">${rafaLockup(18).replace('rafa-lockup-name"', 'rafa-lockup-name" style="font-size:.9375rem"')}</a>
+      <nav class="platform-bar" aria-label="Rafa System"><div class="s-container platform-bar-inner">
+        <a href="#/site" class="platform-back">${si('back', 16)}All banks</a><a href="#/site" class="platform-home" aria-label="Rafa System home">${rafaLockup(18).replace('rafa-lockup-name"', 'rafa-lockup-name" style="font-size:.9375rem"')}</a>
       </div></nav>
       <header class="site-header"><div class="s-container site-header-inner">
         <a href="#/site/b/${bank.code}" data-action="scroll" data-target="top" class="brand-lockup">${bankMark(bank)}<span class="min-w-0"><span class="brand-lockup-name truncate-1">${esc(bank.name)}</span><span class="brand-lockup-tag truncate-1 d-none d-sm-block">${esc(bank.tagline)}</span></span></a>
@@ -1531,6 +2280,7 @@ function refreshBankList() {
   $('#apply-count').innerHTML = applyCount();
   $('#sel-count').textContent = count(state.selected.size, 'product');
   $('#selection-bar').classList.toggle('is-visible', state.selected.size > 0);
+  document.body.classList.toggle('has-selection', state.selected.size > 0);
 }
 function syncOverlays(bank) {
   const detail = $('#detail'), apply = $('#apply');
@@ -1542,6 +2292,8 @@ function syncOverlays(bank) {
   const open = !!state.detailId || state.applyOpen;
   document.body.style.overflow = open ? 'hidden' : '';
   $('#site-body').inert = open;
+  document.body.classList.toggle('has-overlay', open);
+  document.body.classList.toggle('has-selection', state.selected.size > 0);
 }
 function startHero() {
   state.heroSlide = 0;
@@ -1566,6 +2318,7 @@ function closeMenus(except) { document.querySelectorAll('.menu').forEach((m) => 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!e.target.closest('.menu') && !(el && el.dataset.action === 'toggle-menu')) closeMenus();
+  if (state.amort.clientOpen && !e.target.closest('#amort-client-box')) { state.amort.clientOpen = false; state.amort.clientSearch = ''; refreshAmort(); }
   if (!el) {
     const row = e.target.closest('[data-href]');
     if (row && !e.target.closest('a,button')) location.hash = row.dataset.href;
@@ -1577,7 +2330,19 @@ document.addEventListener('click', (e) => {
     /* dashboard */
     case 'toggle-menu': { e.preventDefault(); const m = el.nextElementSibling; closeMenus(m); m.classList.toggle('hidden'); break; }
     case 'toggle-nav': state.navClosed[el.dataset.key] = !isNavOpen(el.dataset.key); render(); break;
-    case 'switch-org': state.orgIndex = Number(el.dataset.index); localStorage.setItem('demo-org', state.orgIndex); toast(`Switched to ${org().name}`); render(); break;
+    case 'new-bank': e.preventDefault(); closeMenus(); showBankSetup(false); break;
+    case 'settings-undo': e.preventDefault(); render(); break;
+    case 'pick-bank-color': setBankColor(v, el.dataset.scope); break;
+    case 'toggle-password': {
+      // Show or hide what was typed, keeping the cursor in the box.
+      const input = document.getElementById(el.dataset.target); const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      el.innerHTML = li(show ? 'eyeoff' : 'eye'); input.focus();
+      break;
+    }
+    case 'logout': e.preventDefault(); closeMenus(); setUser(null); location.hash = '#/login'; toast('You are logged out.'); break;
+    case 'close-bank-setup': if (!bankSetupRequired()) hideBankSetup(); break;
     case 'toggle-dark': state.dark = !state.dark; localStorage.setItem('demo-dark', state.dark ? '1' : '0'); render(); break;
     case 'open-sidebar': state.sidebarOpen = true; render(); break;
     case 'close-sidebar': state.sidebarOpen = false; render(); break;
@@ -1588,6 +2353,23 @@ document.addEventListener('click', (e) => {
     case 'contacts-tab': state.contactsTab = v; render(); break;
     case 'go': location.hash = el.dataset.href; break;
     case 'toast': e.preventDefault(); toast(el.dataset.msg || NOT_SAVED); break;
+    case 'open-modal': e.preventDefault(); closeMenus(); state.modal = { kind: el.dataset.modal, id: el.dataset.id, from: el.dataset.from, contact: el.dataset.contact }; showModal(); break;
+    case 'close-modal': closeModal(); break;
+    case 'export-contacts': exportContactsCsv(); break;
+    case 'amort-calculate': calculateAmortization(); break;
+    case 'amort-submit': submitAmortization(); break;
+    case 'amort-reset': resetAmort(); refreshAmort(); break;
+    case 'amort-client-pick': { const c = org().dash.contacts.find((k) => k.id === id); fillClient(c); state.amort.clientOpen = false; state.amort.clientSearch = ''; state.amort.result = null; refreshAmort(); break; }
+    case 'amort-client-clear': Object.assign(state.amort.form, { clientId: '', clientName: '', contactPhone: '', email: '', clientEmployer: '' }); state.amort.result = null; refreshAmort(); break;
+    case 'deal-pdf': {
+      const o = org(); const x = o.dash.deals.find((d) => d.id === id); const c = o.dash.contacts.find((k) => k.id === x.contactId) || {};
+      const r = x.rate / 100 / 12; const f = (1 + r) ** x.duration; const pay = r ? (x.loanAmount * r * f) / (f - 1) : x.loanAmount / x.duration;
+      downloadPDF({ loanAmount: x.loanAmount, interestRate: x.rate, loanDuration: x.duration, clientName: x.client, contactPhone: c.phone && c.phone !== '—' ? c.phone.replace(/\s/g, '') : '', email: c.email && c.email !== '—' ? c.email : '', clientEmployer: c.company || '',
+        institute: o.name, Department: o.user.department, name: userName(), preparerEmail: o.user.email, role: o.user.role, themeColor: o.color },
+        { monthlyPayment: round2(pay), totalInterest: round2(pay * x.duration - x.loanAmount), salaryPercentage: 0, netLoanAmount: x.loanAmount });
+      toast('PDF downloaded.');
+      break;
+    }
 
     /* client site */
     case 'scroll': e.preventDefault(); { const t = document.getElementById(el.dataset.target); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
@@ -1616,7 +2398,14 @@ document.addEventListener('input', (e) => {
   const v = e.target.value;
   if (key === 'contacts') { state.contactsQuery = v; $('#contacts-table').innerHTML = contactRows(); }
   if (key === 'deals') { state.dealsQuery = v; $('#deals-table').innerHTML = dealRows(); }
-  if (key === 'amort') { state.amort[e.target.dataset.key] = v; $('#amort-result').innerHTML = amortResult(); }
+  if (key === 'amort') {
+    // Any change clears a stale result (Amortization.tsx's handleInputChange).
+    const a = state.amort; a.form[e.target.dataset.key] = v;
+    if (a.result || a.attempted) { a.result = null; syncAmort(); }
+  }
+  if (key === 'amort-client-search') { state.amort.clientSearch = v; state.amort.clientOpen = true; const l = $('#amort-client-list'); l.innerHTML = clientList(); l.classList.remove('hidden'); }
+  if (key === 'bank-color-custom') setBankColor(v, e.target.dataset.scope);
+  if (key === 'bank-name') { const sc = e.target.dataset.scope; const n = v.trim() || 'Your bank'; $(`#${sc}-preview-name`).textContent = n; $(`#${sc}-preview-mark`).textContent = n.charAt(0).toUpperCase(); }
   if (key === 'dir-search-input') { state.dirQuery = v; $('#dir-results').innerHTML = dirResults(); }
   if (key === 'site-search-input') { state.siteQuery = v; if (v.trim()) state.goal = 'all'; refreshBankList(); }
   const clear = $(`.search-box-clear[data-target="${key}"]`); if (clear) clear.hidden = !v;
@@ -1627,18 +2416,41 @@ document.addEventListener('change', (e) => {
   const v = e.target.value;
   if (key === 'overview-period') { state.overviewPeriod = v; render(); }
   if (key === 'deals-stage') { state.dealsStage = v; $('#deals-table').innerHTML = dealRows(); }
-  if (key === 'amort-currency') { state.amort.currency = v; render(); }
-  if (key === 'amort-product') {
-    const deal = org().dash.deals.find((d) => d.productId === v && d.loanAmount);
-    if (deal) Object.assign(state.amort, { amount: deal.loanAmount, rate: deal.rate, months: deal.duration });
-    render();
+  if (key === 'amort-category') { state.amort.categoryId = v; state.amort.productId = ''; state.amort.result = null; refreshAmort(); }
+  if (key === 'amort-product') { state.amort.productId = v; state.amort.form.interestRate = String(LOAN_TERMS[v].rate); state.amort.result = null; refreshAmort(); }
+  if (key === 'login-role') $('#lrole-hint').textContent = `${(ROLES.find((r) => r[0] === v) || [])[1] || ''}.`;
+  if (key === 'modal-redraw') { readModalDraft(); showModal(false); }
+  if (key === 'modal-product') {
+    // A different product brings its own usual amount, term and rate.
+    readModalDraft(); ['amount', 'months', 'rate'].forEach((k) => delete state.modal.draft[k]); showModal(false);
   }
+});
+
+document.addEventListener('focusin', (e) => {
+  if (e.target.id === 'amort-client-search' && !state.amort.clientOpen) { state.amort.clientOpen = true; state.amort.clientSearch = ''; e.target.value = ''; const l = $('#amort-client-list'); l.innerHTML = clientList(); l.classList.remove('hidden'); }
+});
+document.addEventListener('focusout', (e) => {
+  if (e.target.dataset && e.target.dataset.blur === 'amort-phone') checkExistingClientByPhone();
 });
 
 document.addEventListener('submit', (e) => {
   const kind = e.target.dataset.submit; if (!kind) return;
   e.preventDefault();
-  if (kind === 'login') location.hash = '#/dashboard';
+  if (kind === 'login' || kind === 'profile') {
+    const person = readPerson(e.target, kind === 'login'); const err = $(kind === 'login' ? '#login-error' : '#profile-error');
+    if (typeof person === 'string') { err.textContent = person; err.hidden = false; return; }
+    setUser(person);
+    if (kind === 'login') { location.hash = '#/dashboard'; toast(`Welcome, ${person.name.split(' ')[0]}.`); } else { render(); toast('Profile saved.'); }
+  }
+  if (kind === 'bank-setup') submitBankSetup(e.target);
+  if (kind === 'bank-settings') submitBankSettings(e.target);
+  if (kind === 'modal' && state.modal) {
+    const f = Object.fromEntries(new FormData(e.target));
+    const result = MODALS[state.modal.kind](state.modal).save(f);
+    if (typeof result === 'string') { const err = $('#modal-error'); err.textContent = result; err.hidden = false; return; }
+    state.modal = null; document.body.classList.remove('has-overlay'); document.body.style.overflow = '';
+    if (result && result.go) location.hash = result.go; else render();
+  }
   if (kind === 'apply') {
     const name = $('#fName').value.trim(), phone = $('#fPhone').value.trim();
     const err = $('#apply-error');
@@ -1653,9 +2465,111 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   closeMenus();
+  if ($('#bank-setup-root').innerHTML) { if (!bankSetupRequired()) hideBankSetup(); return; }
+  if (state.modal) { closeModal(); return; }
   const bank = siteBank();
   if (bank && (state.applyOpen || state.detailId)) { state.applyOpen = false; state.detailId = null; syncOverlays(bank); }
 });
+
+/* ---- Create the demo bank: asked when the demo opens, and from the sidebar's bank menu ---- */
+const bankSetupRequired = () => !savedBankName();
+function showBankSetup(required) {
+  const root = $('#bank-setup-root');
+  const start = required ? BANK_COLORS[0] : org().color.toUpperCase();
+  const previewName = 'Your bank';
+  root.innerHTML = `<div class="fixed inset-0 z-[90] grid place-items-center p-4" style="font-family:inherit">
+    <div class="absolute inset-0 bg-black/60" ${required ? '' : 'data-action="close-bank-setup"'}></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="bank-setup-title" class="relative w-full max-w-md rounded-lg border bg-white text-slate-900 p-6 shadow-lg">
+      ${required ? '' : '<button type="button" data-action="close-bank-setup" class="absolute right-4 top-4 h-8 w-8 grid place-items-center rounded-md hover:bg-slate-100" aria-label="Close">' + li('x') + '</button>'}
+      <div class="h-11 w-11 rounded-full grid place-items-center mb-4" style="background:#e7ebf5;color:#0A1F5C">${li('building', 'h-5 w-5')}</div>
+      <h2 id="bank-setup-title" class="text-lg font-semibold">${required ? 'Create your financial institution' : 'Create a new bank'}</h2>
+      <p class="text-sm text-slate-500 mt-1">${required ? 'Give it a name and a colour. The demo dashboard and the client site will both use them.' : `It replaces ${esc(org().name)}: the demo starts again with the new name and colour.`}</p>
+      <form data-submit="bank-setup" class="mt-5 space-y-4" novalidate>
+        <div class="space-y-2"><label for="bank-name" class="text-sm font-medium">Bank name</label>
+          <input id="bank-name" name="name" type="text" maxlength="50" autocomplete="organization" placeholder="e.g. Kijani Bank" data-input="bank-name" data-scope="bank" class="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0A1F5C]"></div>
+        ${colorPicker('bank', start, previewName)}
+        <p id="bank-setup-error" class="text-sm font-medium text-red-600" role="alert" hidden></p>
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          ${required ? '' : '<button type="button" data-action="close-bank-setup" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 border border-slate-300 bg-white hover:bg-slate-100">Cancel</button>'}
+          <button type="submit" class="inline-flex items-center justify-center rounded-md text-sm font-medium h-10 px-4 text-white hover:opacity-90" style="background:#0A1F5C">Create bank</button>
+        </div>
+        <p class="text-center text-xs text-slate-500">Kept in this browser. The bank's sample data starts fresh each time the page loads.</p>
+      </form>
+    </div>
+  </div>`;
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => $('#bank-name')?.focus(), 30);
+}
+/* The bank-colour picker: palette, any-colour circle and a live preview. Used by the create-bank dialog
+   (ids bank-…) and the Bank Settings page (ids settings-…). */
+const RAINBOW = 'conic-gradient(#ef4444,#f59e0b,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)';
+function colorPicker(scope, start, name) {
+  const custom = !BANK_COLORS.includes(start);
+  return `<fieldset class="space-y-2"><legend class="text-sm font-medium">Bank colour</legend>
+      <input type="hidden" name="color" id="${scope}-color" value="${start}">
+      <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Bank colour">
+        ${BANK_PALETTE.map(([label, hex]) => `<button type="button" role="radio" data-action="pick-bank-color" data-scope="${scope}" data-value="${hex}" aria-checked="${hex === start}" aria-label="${label}" title="${label}" class="bank-swatch h-8 w-8 rounded-full grid place-items-center text-white ring-offset-2 ring-offset-background ${hex === start ? 'ring-2 ring-slate-900 dark:ring-white' : ''}" style="background:${hex}">${hex === start ? li('check', 'h-4 w-4') : ''}</button>`).join('')}
+        <label title="Choose any colour" class="relative h-8 w-8 rounded-full cursor-pointer grid place-items-center text-white ring-offset-2 ring-offset-background ${custom ? 'ring-2 ring-slate-900 dark:ring-white' : ''}" id="${scope}-color-custom-swatch" style="background:${custom ? start : RAINBOW}">
+          ${custom ? li('check', 'h-4 w-4') : li('plus', 'h-4 w-4')}<span class="sr-only">Choose any colour</span>
+          <input type="color" data-input="bank-color-custom" data-scope="${scope}" value="${start.toLowerCase()}" class="absolute inset-0 h-full w-full opacity-0 cursor-pointer"></label>
+      </div>
+    </fieldset>
+    <div class="rounded-md border p-3 flex items-center gap-3" aria-hidden="true">
+      <span id="${scope}-preview-mark" class="h-9 w-9 shrink-0 rounded-md grid place-items-center text-white font-bold" style="background:${start}">${esc(name.charAt(0).toUpperCase())}</span>
+      <span class="min-w-0 flex-1"><span id="${scope}-preview-name" class="block font-semibold truncate">${esc(name)}</span><span class="block text-xs opacity-60">Preview</span></span>
+      <span id="${scope}-preview-button" class="rounded-md px-3 py-1.5 text-sm font-medium text-white" style="background:${start}">Apply</span>
+    </div>`;
+}
+/* Mark the chosen colour and update the preview. */
+function setBankColor(hex, scope = 'bank') {
+  hex = hex.toUpperCase(); $(`#${scope}-color`).value = hex;
+  const inPalette = BANK_COLORS.includes(hex);
+  document.querySelectorAll(`.bank-swatch[data-scope="${scope}"]`).forEach((b) => { const on = b.dataset.value === hex; b.setAttribute('aria-checked', on); ['ring-2', 'ring-slate-900', 'dark:ring-white'].forEach((c) => b.classList.toggle(c, on)); b.innerHTML = on ? li('check', 'h-4 w-4') : ''; });
+  const cs = $(`#${scope}-color-custom-swatch`); const input = cs.querySelector('input');
+  ['ring-2', 'ring-slate-900', 'dark:ring-white'].forEach((c) => cs.classList.toggle(c, !inPalette));
+  cs.style.background = inPalette ? RAINBOW : hex;
+  cs.firstElementChild.outerHTML = inPalette ? li('plus', 'h-4 w-4') : li('check', 'h-4 w-4');
+  input.value = hex.toLowerCase();
+  $(`#${scope}-preview-mark`).style.background = hex; $(`#${scope}-preview-button`).style.background = hex;
+  const err = $(scope === 'bank' ? '#bank-setup-error' : '#settings-error'); if (err) err.hidden = true;
+}
+function hideBankSetup() { $('#bank-setup-root').innerHTML = ''; document.body.style.overflow = ''; }
+const nameIssue = (name) => (name.length < 2 ? 'Enter a name of at least 2 characters.' : !BANK_NAME_OK.test(name) ? 'Use letters, numbers, spaces and & \' . , ( ) - only.' : '');
+const colorIssue = (color) => (!readableOnWhite(color) ? 'That colour is too light: white text on it would be hard to read. Pick a darker one.' : '');
+/* Bank Settings: a new name or colour for the same bank. Unlike "Create a new bank", its contacts, deals and added products stay. */
+function updateBank(name, color) {
+  const old = BANKS[0]; const fresh = makeBank(name, color);
+  const oldDomain = old.website.replace('https://', ''); const newDomain = fresh.website.replace('https://', '');
+  const productIds = new Set(fresh.products.map((p) => p.id)); const catIds = new Set(fresh.categories.map((c) => c.id));
+  fresh.products.push(...old.products.filter((p) => !productIds.has(p.id)));
+  fresh.categories = [...fresh.categories.map((c) => ({ ...c, asset: (old.categories.find((x) => x.id === c.id) || {}).asset || c.asset })), ...old.categories.filter((c) => !catIds.has(c.id))];
+  fresh.dash = old.dash;
+  fresh.dash.team.forEach((t, i) => { if (i > 0) t.email = t.email.replace(`@${oldDomain}`, `@${newDomain}`); });
+  BANKS[0] = fresh;
+  localStorage.setItem(BANK_KEY, name); localStorage.setItem(BANK_COLOR_KEY, color);
+}
+function submitBankSettings(form) {
+  const f = new FormData(form); const name = String(f.get('name') || '').trim().replace(/\s+/g, ' '); const color = String(f.get('color') || '').toUpperCase();
+  const err = $('#settings-error'); const problem = nameIssue(name) || colorIssue(color);
+  if (problem) { err.textContent = problem; err.hidden = false; return; }
+  const o = org();
+  if (name === o.name && color === o.color.toUpperCase()) { toast('Nothing to save: the name and colour are the same.'); return; }
+  updateBank(name, color); render(); toast('Bank settings saved.');
+}
+function submitBankSetup(form) {
+  const name = String(new FormData(form).get('name') || '').trim().replace(/\s+/g, ' ');
+  const err = $('#bank-setup-error');
+  const problem = nameIssue(name);
+  const color = String(new FormData(form).get('color') || '').toUpperCase();
+  const colorProblem = colorIssue(color);
+  if (problem || colorProblem) { err.textContent = problem || colorProblem; err.hidden = false; return; }
+  createBank(name, color);
+  state.modal = null; resetAmort(); state.siteBank = null; state.selected = new Set(); state.detailId = null; state.applyOpen = false; state.receipt = null;
+  hideBankSetup();
+  const { parts } = route();
+  if (parts[0] === 'site' && parts[1] === 'b') location.hash = `#/site/b/${org().code}`; else render();
+  toast(`${name} is ready.`);
+}
 
 render();
 </script>
